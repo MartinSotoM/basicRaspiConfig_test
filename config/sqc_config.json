@@ -1,0 +1,12 @@
+{
+  "site_name": "LabSens PUCV - Valparaiso",
+  "latitude": -33.023,
+  "longitude": -71.553,
+  "elevation_m": 20.0,
+  "display_timezone": "America/Santiago",
+  "sun_elevation_threshold_deg": -18.0,
+  "notes": {
+    "coordinates": "Formato decimal estandar (Sur y Oeste en negativo).",
+    "thresholds": "-6.0 = crepusculo civil, -12.0 = crepusculo nautico, -18.0 = noche astronomica pura."
+  }
+}

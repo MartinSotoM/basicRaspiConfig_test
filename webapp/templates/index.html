@@ -3,132 +3,385 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>LabSens Hub</title>
+    <title>SQC - LabSens PUCV</title>
     <style>
-        :root { --primary: #007BFF; }
+        :root {
+            --bg: #0f141d;
+            --card: #182130;
+            --text: #e8eef7;
+            --muted: #98a6bd;
+            --primary: #2563eb;
+            --danger: #dc2626;
+            --ok: #16a34a;
+            --warn: #d97706;
+            --border: #2a364c;
+        }
+        body.light-mode {
+            --bg: #f4f6fa;
+            --card: #ffffff;
+            --text: #1b2432;
+            --muted: #5a667a;
+            --border: #d5dce6;
+        }
+        * { box-sizing: border-box; }
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-            margin: 0; padding: 0;
-            background-color: #f4f4f9; color: #222;
-            touch-action: manipulation;
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 16px;
         }
-        body.dark-mode { background-color: #121212; color: #f4f4f9; }
-        .container { 
-            width: 100%; 
-            max-width: 480px; 
-            margin: 0 auto; 
-            padding: 80px 15px 20px; 
-        }
-        .oled-mirror {
-            background: #111;
-            color: #0f0;
-            padding: 18px;
-            border-radius: 12px;
-            font-family: monospace;
-            text-align: center;
-            margin-bottom: 30px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.4);
-            min-height: 110px;
-        }
-        h1 { text-align: center; margin-bottom: 10px; }
-        h2 { margin: 25px 0 10px; text-align: center; }
-        button {
+        .container {
             width: 100%;
-            padding: 18px;
-            margin: 8px 0;
-            font-size: 1.25rem;
-            border: none;
+            max-width: 560px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        h1 { margin: 0; font-size: 1.45rem; }
+        h2 { margin: 0 0 8px 0; font-size: 1rem; color: var(--muted); }
+        .badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            background: var(--warn);
+            color: #fff;
+        }
+        .badge.ok { background: var(--ok); }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
             border-radius: 12px;
+            padding: 14px;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px 12px;
+            font-size: 0.9rem;
+        }
+        .label { color: var(--muted); font-size: 0.78rem; display: block; }
+        .oled-box {
+            margin-top: 10px;
+            background: #06090f;
+            color: #38bdf8;
+            font-family: monospace;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #1e293b;
+            font-size: 0.85rem;
+            line-height: 1.4;
+        }
+        .photo-wrap {
+            text-align: center;
+            min-height: 180px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .photo-wrap img {
+            max-width: 100%;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+        .settings {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .setting-full {
+            grid-column: 1 / -1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 10px;
+            background: rgba(128,128,128,0.08);
+            border-radius: 8px;
+        }
+        input[type="number"] {
+            width: 100%;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text);
+            font-size: 1rem;
+        }
+        input[type="checkbox"] {
+            width: 22px;
+            height: 22px;
             cursor: pointer;
         }
-        button.primary { background: var(--primary); color: white; }
-        .custom-input {
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        button {
+            padding: 14px 12px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            color: #fff;
+            background: #475569;
+        }
+        button.primary { background: var(--primary); }
+        button.ok { background: var(--ok); }
+        button.danger { background: var(--danger); }
+        button.full { grid-column: 1 / -1; }
+        button.icon-btn {
+            padding: 8px 12px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            color: var(--text);
+        }
+        textarea {
             width: 100%;
-            padding: 12px;
-            margin: 10px 0;
-            font-size: 1.1rem;
+            height: 135px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            padding: 10px;
             border-radius: 8px;
-            border: 1px solid #ccc;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text);
+            resize: vertical;
+        }
+        .footer {
+            text-align: center;
+            color: var(--muted);
+            font-size: 0.82rem;
+            padding-bottom: 12px;
         }
     </style>
 </head>
 <body>
     <div class="container">
-        <button onclick="toggleDarkMode()" style="position:absolute;top:15px;right:15px;font-size:1.8rem;background:none;border:none;">🌙</button>
-
-        <h1>LabSens Hub</h1>
-
-        <!-- OLED Mirror -->
-        <div class="oled-mirror" id="oled-mirror">
-            SSID: <span id="ssid">---</span><br>
-            IP:   <span id="ip">---</span><br>
-            <span id="status">Cargando...</span>
+        <div class="header">
+            <div>
+                <h1>SQC • LabSens PUCV</h1>
+                <span id="modeBadge" class="badge">Cargando...</span>
+            </div>
+            <button class="icon-btn" onclick="toggleTheme()" title="Cambiar tema">🌓</button>
         </div>
 
-        <h2>OLED Control</h2>
-        <button class="primary" onclick="sendAction('oled_status')">Show Status</button>
-        <button class="primary" onclick="sendAction('oled_custom')">Custom Message</button>
-        <button onclick="sendAction('oled_off')">Turn OLED Off</button>
-        <button onclick="sendAction('oled_on')">Turn OLED On</button>
+        <div class="card">
+            <h2>Telemetría Astronómica y Sistema</h2>
+            <div class="grid">
+                <div><span class="label">Hora UTC</span><strong id="utcTime">---</strong></div>
+                <div><span class="label">Elevación Solar</span><strong id="sunElev">---</strong></div>
+                <div><span class="label">Fase del Cielo</span><strong id="skyPhase">---</strong></div>
+                <div><span class="label">Red / IP</span><strong id="netInfo">---</strong></div>
+                <div><span class="label">Modo Captura</span><strong id="captureMode">---</strong></div>
+                <div><span class="label">Fotos Sesión</span><strong id="photoCount">0</strong></div>
+            </div>
+            <div class="oled-box" id="oledMirror">
+                OLED: esperando estado...
+            </div>
+        </div>
 
-        <h2>LED RGB Control</h2>
-        <button class="primary" onclick="sendAction('led_green_blink')">Green Blink</button>
-        <button class="primary" onclick="sendAction('led_blue_blink')">Blue Blink</button>
-        <button onclick="sendAction('led_red')">Red Solid</button>
-        <button onclick="sendAction('led_yellow')">Yellow Solid</button>
-        <button onclick="sendAction('led_purple')">Purple Solid</button>
-        <button onclick="sendAction('led_cyan')">Cyan Solid</button>
-        <button onclick="sendAction('led_white')">White Solid</button>
-        <button onclick="sendAction('led_off')">LED Off</button>
+        <div class="card">
+            <h2>Última Fotografía (<span id="photoLabel">sin capturas</span>)</h2>
+            <div class="photo-wrap">
+                <img id="photo" alt="Última foto SQC" style="display:none;">
+                <p id="noPhotoMsg" style="color:var(--muted);">Aún no hay fotografías en esta sesión.</p>
+            </div>
+        </div>
 
-        <h2>Custom Message</h2>
-        <input type="text" id="customMsg" class="custom-input" placeholder="Write your message here...">
-        <button class="primary" onclick="sendCustomMessage()">Send to OLED</button>
+        <div class="card">
+            <h2>Configuración de Captura</h2>
+            <div class="settings">
+                <div>
+                    <label class="label" for="timeInput">Intervalo Auto [min]</label>
+                    <input type="number" id="timeInput" min="1" max="1000" value="5" onchange="syncSettings()">
+                </div>
+                <div>
+                    <label class="label" for="exposureTime">Exposición [s]</label>
+                    <input type="number" id="exposureTime" min="1" max="1000" value="10" onchange="syncSettings()">
+                </div>
+                <div class="setting-full">
+                    <div>
+                        <strong>Modo Solo Noche (UTC Astronómico)</strong>
+                        <span class="label" id="thresholdHint">Bloquea fotos si el Sol está sobre el umbral</span>
+                    </div>
+                    <input type="checkbox" id="nightMode" onchange="syncSettings()">
+                </div>
+            </div>
+        </div>
 
-        <h2>System</h2>
-        <button onclick="sendAction('Reboot')">Reboot Pi</button>
-        <button onclick="sendAction('Shutdown')">Shutdown Pi</button>
+        <div class="controls">
+            <button class="primary full" onclick="sendActionWithTime('Button 1')">📸 Tomar Foto Manual</button>
+            <button class="ok" onclick="sendActionWithTime('Button 2')">▶️ Iniciar Auto</button>
+            <button onclick="sendAction('Button 3')">⏹️ Detener Auto</button>
+            <button class="danger" onclick="confirmPower('Reboot')">🔄 Reiniciar</button>
+            <button class="danger" onclick="confirmPower('Shutdown')">⏻ Apagar</button>
+        </div>
+
+        <div class="card">
+            <h2>Consola del Sistema</h2>
+            <textarea id="console" readonly></textarea>
+        </div>
+
+        <div class="footer">
+            LabSens PUCV • Proyecto Blubo / SQC • Rama <code>sqc-camera</code>
+        </div>
     </div>
 
     <script>
-        function toggleDarkMode() {
-            document.body.classList.toggle('dark-mode');
+        let currentPhoto = "";
+        let initializedInputs = false;
+
+        function toggleTheme() {
+            document.body.classList.toggle("light-mode");
         }
 
-        function sendAction(action) {
-            fetch('/action', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ button: action })
-            });
+        function logLine(msg) {
+            if (!msg) return;
+            const el = document.getElementById("console");
+            el.value += msg + "\n";
+            el.scrollTop = el.scrollHeight;
         }
 
-        function sendCustomMessage() {
-            const msg = document.getElementById('customMsg').value.trim();
-            if (msg) {
-                fetch('/action', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ button: 'oled_custom', message: msg })
-                });
-                document.getElementById('customMsg').value = '';
+        function showPhoto(photoName) {
+            const img = document.getElementById("photo");
+            const empty = document.getElementById("noPhotoMsg");
+            const label = document.getElementById("photoLabel");
+            if (photoName) {
+                currentPhoto = photoName;
+                img.src = "/photos/" + encodeURIComponent(photoName) + "?t=" + Date.now();
+                img.style.display = "block";
+                empty.style.display = "none";
+                label.textContent = photoName;
             }
         }
 
-        // Update OLED mirror in real time
-        function updateOLEDMirror() {
-            fetch('/status')
-                .then(r => r.json())
-                .then(data => {
-                    document.getElementById('ssid').textContent = data.ssid || '---';
-                    document.getElementById('ip').textContent = data.ip_addr || '---';
-                    document.getElementById('status').textContent = data.status || 'LabSens';
-                })
-                .catch(() => {});
+        function getSettingsPayload() {
+            return {
+                time: document.getElementById("timeInput").value,
+                exposureTime: document.getElementById("exposureTime").value,
+                nightMode: document.getElementById("nightMode").checked
+            };
         }
 
-        setInterval(updateOLEDMirror, 800);
-        updateOLEDMirror();
+        function syncSettings() {
+            fetch("/settings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(getSettingsPayload())
+            })
+            .then(r => r.json())
+            .then(data => { if (data.message) logLine(data.message); })
+            .catch(err => console.error(err));
+        }
+
+        function sendAction(button) {
+            fetch("/action", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ button })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.message) logLine(data.message);
+                refreshStatus();
+            })
+            .catch(err => console.error(err));
+        }
+
+        function sendActionWithTime(button) {
+            const payload = Object.assign({ button }, getSettingsPayload());
+            fetch("/action", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.message) logLine(data.message);
+                if (data.photo_name) showPhoto(data.photo_name);
+                refreshStatus();
+            })
+            .catch(err => console.error(err));
+        }
+
+        function confirmPower(action) {
+            const label = action === "Shutdown" ? "apagar" : "reiniciar";
+            if (confirm("¿Seguro que deseas " + label + " el sistema?")) {
+                sendAction(action);
+            }
+        }
+
+        function pollMessages() {
+            fetch("/send_message", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({})
+            })
+            .then(r => r.json())
+            .then(data => { if (data.message) logLine(data.message); })
+            .catch(() => {});
+        }
+
+        function refreshStatus() {
+            fetch("/api/status")
+            .then(r => r.json())
+            .then(data => {
+                const badge = document.getElementById("modeBadge");
+                if (data.simulation) {
+                    badge.textContent = "MODO SIMULACIÓN (PC)";
+                    badge.className = "badge";
+                } else {
+                    badge.textContent = "RASPBERRY PI ACTIVA";
+                    badge.className = "badge ok";
+                }
+
+                document.getElementById("utcTime").textContent = data.solar.utc_iso;
+                document.getElementById("sunElev").textContent = data.solar.sun_elevation_deg + "°";
+                document.getElementById("skyPhase").textContent = data.solar.phase;
+                document.getElementById("netInfo").textContent = data.network_mode + " (" + data.ip_addr + ")";
+                document.getElementById("captureMode").textContent = data.auto ? ("AUTO cada " + data.interval_min + "m") : "MANUAL";
+                document.getElementById("photoCount").textContent = data.photo_count;
+                document.getElementById("thresholdHint").textContent =
+                    "Bloquea si el Sol está sobre " + data.solar.threshold_deg + "° (" + data.solar.site_name + ")";
+
+                const oledBox = document.getElementById("oledMirror");
+                if (data.oled_awake) {
+                    oledBox.innerHTML = data.oled_lines.map(l => l || "&nbsp;").join("<br>");
+                } else {
+                    oledBox.textContent = "[OLED APAGADO — ahorro y cero luz parásita tras 120 s]";
+                }
+
+                if (!initializedInputs) {
+                    document.getElementById("timeInput").value = data.interval_min;
+                    document.getElementById("exposureTime").value = data.exposure_s;
+                    document.getElementById("nightMode").checked = data.night_only;
+                    initializedInputs = true;
+                }
+
+                if (data.latest_photo && data.latest_photo !== currentPhoto) {
+                    showPhoto(data.latest_photo);
+                }
+            })
+            .catch(() => {});
+        }
+
+        setInterval(pollMessages, 1500);
+        setInterval(refreshStatus, 2500);
+        refreshStatus();
+        pollMessages();
     </script>
 </body>
 </html>

@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw, ImageFont
 from modules.camera_controller import CameraController
 from modules.site_manager import DURATION_PRESETS, SiteManager
 from modules.solar_schedule import SolarSchedule
+from modules.tls_cert import ensure_tls_cert
 
 # ==========================================================
 # Deteccion automatica de hardware (Raspberry Pi vs PC)
@@ -1037,12 +1038,16 @@ if __name__ == "__main__":
         threading.Thread(target=heartbeat_led_task, daemon=True).start()
         threading.Thread(target=button_task, daemon=True).start()
 
+        use_https = os.environ.get("SQC_HTTPS", "1") != "0"
+        ssl_ctx = ensure_tls_cert(BASE_DIR / "certs") if use_https else None
+        scheme = "https" if ssl_ctx else "http"
+
         print("=" * 60)
         print(f"SQC LabSens iniciado | Modo: {'SIMULACION PC' if SIMULATION_MODE else 'RASPBERRY PI'}")
         print(f"Bitacora persistente: {LOG_FILE}")
-        print("Abre en tu navegador: http://127.0.0.1:5001")
+        print(f"Protocolo: {scheme.upper()} | Abre en tu navegador: {scheme}://127.0.0.1:5001")
         print("=" * 60)
-        app.run(host="0.0.0.0", port=5001, debug=False, use_reloader=False)
+        app.run(host="0.0.0.0", port=5001, debug=False, use_reloader=False, ssl_context=ssl_ctx)
     finally:
         try:
             shutdown_display()

@@ -18,6 +18,7 @@ from flask import Flask, jsonify, render_template, request, send_from_directory
 from PIL import Image, ImageDraw, ImageFont
 
 from modules.camera_controller import CameraController
+from modules.site_manager import DURATION_PRESETS, SiteManager
 from modules.solar_schedule import SolarSchedule
 
 # ==========================================================
@@ -48,15 +49,14 @@ SIMULATION_MODE = (
 )
 
 # ==========================================================
-# Rutas portables y sistema de logs persistente (logs/sqc.log)
+# Rutas portables y bitacora persistente (logs/sqc.log)
 # ==========================================================
 BASE_DIR = Path(__file__).resolve().parent
+CONFIG_DIR = BASE_DIR / "config"
 WEBAPP_DIR = BASE_DIR / "webapp"
 PHOTO_FOLDER = BASE_DIR / "fotos"
 LOG_DIR = BASE_DIR / "logs"
 LOG_FILE = LOG_DIR / "sqc.log"
-ACCESSPOPUP_LOCAL_BIN = WEBAPP_DIR / "AccessPopup" / "accesspopup"
-ACCESSPOPUP_SYSTEM_BIN = "accesspopup"
 
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 logger = logging.getLogger("sqc")
@@ -64,8 +64,8 @@ logger.setLevel(logging.INFO)
 if not logger.handlers:
     _file_handler = RotatingFileHandler(
         LOG_FILE,
-        maxBytes=2 * 1024 * 1024,  # 2 MB por archivo
-        backupCount=5,             # maximo ~10 MB en total
+        maxBytes=2 * 1024 * 1024,
+        backupCount=5,
         encoding="utf-8",
     )
     _formatter = logging.Formatter("%(asctime)s UTC | %(levelname)s | %(message)s", "%Y-%m-%d %H:%M:%S")
@@ -105,8 +105,9 @@ SUDO_REBOOT_CMD = ["sudo", "-n", "/usr/sbin/reboot"]
 SUDO_SHUTDOWN_CMD = ["sudo", "-n", "/usr/sbin/shutdown", "-h", "now"]
 
 # Modulos principales
-solar_schedule = SolarSchedule()
-camera_ctrl = CameraController(PHOTO_FOLDER, simulation=SIMULATION_MODE)
+site_manager = SiteManager(CONFIG_DIR, PHOTO_FOLDER)
+solar_schedule = SolarSchedule(CONFIG_DIR / "sqc_config.json")
+camera_ctrl = CameraController(site_manager.get_active_photo_dir(), simulation=SIMULATION_MODE)
 
 # ==========================================================
 # Estado global
@@ -125,7 +126,7 @@ interval_s = 5 * 60
 next_auto_shot_mono: Optional[float] = None
 exposure_s = 10
 photo_count = 0
-night_only = False
+night_only = bool(site_manager.get_active_campaign().get("default_night_only", False))
 
 status_text = "Iniciando..."
 status_until_monotonic = 0.0
@@ -236,7 +237,7 @@ def safe_run(cmd: list[str], timeout: Optional[int] = None) -> subprocess.Comple
 
 
 # ==========================================================
-# Display OLED (SSD1306 con apagado automatico a los 120 s)
+# Display OLED (SSD1306)
 # ==========================================================
 def init_display() -> tuple[bool, str]:
     global serial_if, oled, display_available
@@ -407,7 +408,7 @@ def led_short_flash(color: str, width_s: float = LED_FLASH_WIDTH_S) -> None:
 
 
 # ==========================================================
-# Estado y fotos
+# Estado y fotos (organizadas por campana)
 # ==========================================================
 def default_system_status_line() -> str:
     return "Sistema: Error" if system_error_latched else "Sistema: OK"
@@ -446,18 +447,27 @@ def set_status(
         update_display(force=False)
 
 
+def _to_photo_relpath(file_path: Path) -> str:
+    try:
+        return file_path.resolve().relative_to(PHOTO_FOLDER.resolve()).as_posix()
+    except Exception:
+        return file_path.name
+
+
 def get_latest_photo() -> Optional[str]:
-    if not PHOTO_FOLDER.exists():
+    active_dir = site_manager.get_active_photo_dir()
+    if not active_dir.exists():
         return None
     try:
         candidates = [
             p
-            for p in PHOTO_FOLDER.iterdir()
+            for p in active_dir.iterdir()
             if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png")
         ]
         if not candidates:
             return None
-        return max(candidates, key=lambda p: p.stat().st_mtime).name
+        newest = max(candidates, key=lambda p: p.stat().st_mtime)
+        return _to_photo_relpath(newest)
     except Exception:
         return None
 
@@ -465,11 +475,14 @@ def get_latest_photo() -> Optional[str]:
 def take_photo(*, source: str = "manual", wake_outputs: bool = True) -> tuple[bool, str, Optional[str]]:
     global photo_count
 
+    active_dir = site_manager.get_active_photo_dir()
+    camera_ctrl.photo_folder = active_dir
+
     solar_info = solar_schedule.get_status()
     if night_only and not solar_info["capture_allowed"]:
         msg = (
-            f"Foto bloqueada ({source} | Solo Noche): Sol a {solar_info['sun_elevation_deg']}° "
-            f"({solar_info['phase']}), umbral {solar_info['threshold_deg']}°"
+            f"Foto bloqueada ({source} | Solo Noche): Sol a {solar_info['sun_elevation_deg']} deg "
+            f"({solar_info['phase']}), umbral {solar_info['threshold_deg']} deg"
         )
         set_status("Bloq. luz solar", notify_web=False, wake_outputs=wake_outputs, transient_s=3.0)
         push_msg(msg, level="warning")
@@ -488,7 +501,8 @@ def take_photo(*, source: str = "manual", wake_outputs: bool = True) -> tuple[bo
         photo_count += 1
         set_status("Foto tomada", notify_web=False, wake_outputs=wake_outputs, transient_s=3.0, error_state=False)
         push_msg(msg)
-        return True, msg, preview_name
+        rel_preview = _to_photo_relpath(active_dir / preview_name) if preview_name else None
+        return True, msg, rel_preview
 
     set_status("Foto fallida", notify_web=False, wake_outputs=wake_outputs, transient_s=3.0, error_state=True)
     push_msg(msg, level="error")
@@ -686,10 +700,13 @@ def heartbeat_led_task() -> None:
 
 
 def supervisor_task() -> None:
-    global startup_ready, next_auto_shot_mono
+    global startup_ready, auto, next_auto_shot_mono
 
     mode_banner = "MODO SIMULACION (PC)" if SIMULATION_MODE else "MODO RASPBERRY PI"
-    push_msg(f"Iniciando SQC en {mode_banner} | Log: {LOG_FILE}")
+    camp = site_manager.get_active_campaign()
+    push_msg(
+        f"Iniciando SQC en {mode_banner} | Sitio: {camp.get('site_name')} | Carpeta: fotos/{camp.get('folder_name')}"
+    )
 
     ok_display, msg_display = init_display()
     push_msg(msg_display)
@@ -719,11 +736,21 @@ def supervisor_task() -> None:
                 update_display(force=False)
 
             should_shoot = False
+            campaign_finished = False
             with AUTO_LOCK:
-                if auto and not shutdown_in_progress and next_auto_shot_mono is not None:
-                    if now >= next_auto_shot_mono:
+                if auto and not shutdown_in_progress:
+                    if site_manager.is_campaign_expired():
+                        auto = False
+                        next_auto_shot_mono = None
+                        campaign_finished = True
+                    elif next_auto_shot_mono is not None and now >= next_auto_shot_mono:
                         next_auto_shot_mono = now + interval_s
                         should_shoot = True
+
+            if campaign_finished:
+                msg = "Campana finalizada: se cumplio la duracion programada. Modo Auto detenido."
+                set_status("Campana finalizada", notify_web=False, wake_outputs=True, transient_s=5.0)
+                push_msg(msg)
 
             if should_shoot:
                 push_msg(f"Auto: ejecutando captura programada (proxima en {interval_s // 60} min)")
@@ -747,7 +774,7 @@ def index():
     return render_template("index.html", photo_name=get_latest_photo())
 
 
-@app.route("/photos/<filename>")
+@app.route("/photos/<path:filename>")
 def get_photo(filename):
     PHOTO_FOLDER.mkdir(parents=True, exist_ok=True)
     return send_from_directory(str(PHOTO_FOLDER), filename)
@@ -761,6 +788,87 @@ def latest_photo():
 @app.route("/api/logs")
 def api_logs():
     return jsonify({"lines": read_recent_logs(40), "log_file": str(LOG_FILE.relative_to(BASE_DIR))})
+
+
+@app.route("/api/sites")
+def api_sites():
+    return jsonify(
+        {
+            "sites": site_manager.list_sites(),
+            "campaign": site_manager.get_active_campaign(),
+            "duration_presets": {k: v["label"] for k, v in DURATION_PRESETS.items()},
+        }
+    )
+
+
+@app.route("/api/location/check", methods=["POST"])
+def api_location_check():
+    data = request.get_json(silent=True) or {}
+    try:
+        lat = float(data["latitude"])
+        lon = float(data["longitude"])
+    except Exception:
+        return jsonify({"ok": False, "message": "Coordenadas invalidas"}), 400
+
+    result = site_manager.check_location(lat, lon, radius_m=500.0)
+    return jsonify({"ok": True, **result}), 200
+
+
+@app.route("/api/campaign/start", methods=["POST"])
+def api_campaign_start():
+    global night_only, photo_count
+
+    data = request.get_json(silent=True) or {}
+    touch_user_activity()
+    try:
+        lat = float(data["latitude"])
+        lon = float(data["longitude"])
+        elev = float(data.get("elevation_m") or 0.0)
+    except Exception:
+        return jsonify({"ok": False, "message": "Latitud/Longitud/Altitud invalidas"}), 400
+
+    site_name = str(data.get("site_name") or "").strip()
+    duration_mode = str(data.get("duration_mode") or "test")
+    site_id = data.get("site_id")
+    gps_source = str(data.get("gps_source") or "manual")
+    notes = str(data.get("notes") or "")
+
+    campaign = site_manager.activate_campaign(
+        site_name=site_name,
+        latitude=lat,
+        longitude=lon,
+        elevation_m=elev,
+        duration_mode=duration_mode,
+        site_id=site_id,
+        gps_source=gps_source,
+        notes=notes,
+    )
+
+    solar_schedule.reload_config()
+    camera_ctrl.photo_folder = site_manager.get_active_photo_dir()
+    night_only = bool(campaign.get("default_night_only", False))
+    photo_count = 0
+
+    site_tag = "NUEVO sitio guardado" if campaign.get("is_new_site") else "Sitio conocido reutilizado"
+    msg = (
+        f"Campana activada ({site_tag}): {campaign['site_name']} "
+        f"[{campaign['latitude']}, {campaign['longitude']}, {campaign['elevation_m']}m] "
+        f"| {campaign['duration_label']} | Solo Noche={'ON' if night_only else 'OFF'} "
+        f"| Carpeta: fotos/{campaign['folder_name']}"
+    )
+    set_status(f"Sitio: {campaign['site_name']}", notify_web=False, wake_outputs=True, transient_s=4.0, error_state=False)
+    push_msg(msg)
+
+    return jsonify(
+        {
+            "ok": True,
+            "message": msg,
+            "campaign": campaign,
+            "sites": site_manager.list_sites(),
+            "solar": solar_schedule.get_status(),
+            "night_only": night_only,
+        }
+    ), 200
 
 
 @app.route("/api/status")
@@ -788,6 +896,7 @@ def api_status():
             "photo_count": photo_count,
             "camera_available": cam_state["connected"],
             "camera": cam_state,
+            "campaign": site_manager.get_active_campaign(),
             "status_line": effective_status_line(),
             "oled_awake": oled_is_on,
             "oled_lines": oled_lines,

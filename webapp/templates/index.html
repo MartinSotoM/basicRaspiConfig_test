@@ -6,9 +6,9 @@
     <title>SQC - LabSens PUCV</title>
     <style>
         :root {
-            --bg: #0c111b;
-            --card: #161f2e;
-            --surface: #0f1724;
+            --bg: #0b101b;
+            --card: #151e2d;
+            --surface: #0e1522;
             --text: #e8eef7;
             --muted: #94a3b8;
             --primary: #2563eb;
@@ -17,6 +17,7 @@
             --danger: #dc2626;
             --ok: #16a34a;
             --warn: #d97706;
+            --astro: #4f46e5;
             --border: #263349;
         }
         body.light-mode {
@@ -36,7 +37,7 @@
             display: flex;
             justify-content: center;
             min-height: 100vh;
-            padding: 12px;
+            padding: 10px;
         }
         .container {
             width: 100%;
@@ -50,14 +51,23 @@
             justify-content: space-between;
             align-items: center;
             gap: 8px;
+            padding: 2px 2px;
         }
-        h1 { margin: 0; font-size: 1.35rem; }
-        h2 { margin: 0 0 10px 0; font-size: 0.95rem; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+        h1 { margin: 0; font-size: 1.3rem; }
+        h2 {
+            margin: 0 0 10px 0;
+            font-size: 0.94rem;
+            color: var(--muted);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
         .badge {
             display: inline-block;
             padding: 4px 10px;
             border-radius: 999px;
-            font-size: 0.75rem;
+            font-size: 0.74rem;
             font-weight: 700;
             background: var(--warn);
             color: #fff;
@@ -66,6 +76,7 @@
         .badge.bulb { background: var(--bulb); }
         .badge.manual { background: var(--manual); }
         .badge.danger { background: var(--danger); }
+        .badge.astro { background: var(--astro); }
         .card {
             background: var(--card);
             border: 1px solid var(--border);
@@ -78,7 +89,49 @@
             gap: 10px 12px;
             font-size: 0.9rem;
         }
-        .label { color: var(--muted); font-size: 0.76rem; display: block; margin-bottom: 3px; }
+        .grid-3 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 8px;
+        }
+        .label { color: var(--muted); font-size: 0.75rem; display: block; margin-bottom: 3px; }
+        .astro-hero {
+            background: linear-gradient(135deg, rgba(79, 70, 229, 0.22), rgba(15, 23, 36, 0.9));
+            border: 1px solid rgba(99, 102, 241, 0.55);
+            border-radius: 12px;
+            padding: 12px;
+            margin-top: 10px;
+        }
+        .astro-hero.night-active {
+            background: linear-gradient(135deg, rgba(22, 163, 74, 0.22), rgba(15, 23, 36, 0.9));
+            border-color: var(--ok);
+        }
+        .astro-big {
+            font-size: 1.45rem;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            margin: 4px 0 6px;
+        }
+        .astro-sub {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px;
+            font-size: 0.82rem;
+            color: var(--muted);
+        }
+        .countdown-box {
+            display: none;
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: rgba(22, 163, 74, 0.16);
+            border: 1px solid var(--ok);
+            font-weight: 700;
+            text-align: center;
+            font-size: 0.95rem;
+        }
+        .countdown-box.active { display: block; }
         .mode-banner {
             display: flex;
             flex-direction: column;
@@ -101,21 +154,29 @@
             gap: 8px;
             flex-wrap: wrap;
         }
-        .countdown-box {
-            display: none;
-            margin-top: 10px;
+        .gps-alert {
             padding: 10px 12px;
             border-radius: 10px;
-            background: rgba(22, 163, 74, 0.16);
-            border: 1px solid var(--ok);
-            font-weight: 700;
-            text-align: center;
-            font-size: 0.95rem;
+            font-size: 0.84rem;
+            margin: 10px 0;
+            background: var(--surface);
+            border: 1px solid var(--border);
         }
-        .countdown-box.active { display: block; }
+        .gps-alert.known {
+            background: rgba(22, 163, 74, 0.15);
+            border-color: var(--ok);
+        }
+        .gps-alert.new-site {
+            background: rgba(37, 99, 235, 0.15);
+            border-color: var(--primary);
+        }
+        .gps-alert.warn {
+            background: rgba(217, 119, 6, 0.15);
+            border-color: var(--warn);
+        }
         .photo-wrap {
             text-align: center;
-            min-height: 160px;
+            min-height: 150px;
             display: flex;
             flex-direction: column;
             justify-content: center;
@@ -126,14 +187,14 @@
             border-radius: 10px;
             border: 1px solid var(--border);
         }
-        input[type="number"], select {
+        input[type="number"], input[type="text"], select {
             width: 100%;
             padding: 10px;
             border-radius: 9px;
             border: 1px solid var(--border);
             background: var(--surface);
             color: var(--text);
-            font-size: 0.95rem;
+            font-size: 0.94rem;
         }
         .setting-row {
             display: flex;
@@ -158,10 +219,10 @@
             gap: 10px;
         }
         button {
-            padding: 14px 12px;
+            padding: 13px 12px;
             border: none;
             border-radius: 11px;
-            font-size: 0.98rem;
+            font-size: 0.95rem;
             font-weight: 700;
             cursor: pointer;
             color: #fff;
@@ -176,13 +237,22 @@
         button.danger { background: var(--danger); }
         button.full { grid-column: 1 / -1; }
         button.small {
-            padding: 7px 10px;
+            padding: 8px 10px;
             font-size: 0.8rem;
             border-radius: 8px;
             background: var(--card);
             border: 1px solid var(--border);
             color: var(--text);
         }
+        details > summary {
+            list-style: none;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: var(--primary);
+            padding: 8px 0 2px;
+        }
+        details > summary::-webkit-details-marker { display: none; }
         textarea {
             width: 100%;
             height: 150px;
@@ -199,8 +269,8 @@
         .footer {
             text-align: center;
             color: var(--muted);
-            font-size: 0.78rem;
-            padding: 6px 0 14px;
+            font-size: 0.76rem;
+            padding: 4px 0 14px;
         }
     </style>
 </head>
@@ -211,28 +281,111 @@
                 <h1>SQC • LabSens PUCV</h1>
                 <span id="modeBadge" class="badge">Cargando...</span>
             </div>
-            <button class="small" onclick="toggleTheme()" title="Cambiar tema">🌓 Tema</button>
+            <button class="small" onclick="toggleTheme()">🌓 Tema</button>
         </div>
 
-        <!-- Telemetria solar y sistema -->
+        <!-- 1. Telemetria Solar y Cuenta Regresiva a -18 grados -->
         <div class="card">
-            <h2><span>Telemetría y Estado</span><span id="netBadge" class="label">---</span></h2>
+            <h2>
+                <span>Telemetría Solar</span>
+                <span id="netBadge" class="label" style="margin:0;">---</span>
+            </h2>
             <div class="grid">
-                <div><span class="label">Hora UTC</span><strong id="utcTime">---</strong></div>
+                <div><span class="label">Sitio Activo</span><strong id="activeSiteTitle">---</strong></div>
                 <div><span class="label">Elevación Solar</span><strong id="sunElev">---</strong></div>
                 <div><span class="label">Fase del Cielo</span><strong id="skyPhase">---</strong></div>
-                <div><span class="label">Fotos Sesión</span><strong id="photoCount">0</strong></div>
+                <div><span class="label">Hora UTC</span><strong id="utcTime">---</strong></div>
             </div>
+
+            <div id="astroHero" class="astro-hero">
+                <span id="astroTitle" class="label" style="margin:0;color:var(--text);font-weight:700;">
+                    🌌 Tiempo para Noche Astronómica (-18°)
+                </span>
+                <div id="astroCountdown" class="astro-big">--:--:--</div>
+                <div class="astro-sub">
+                    <span id="sunsetLine">🌅 Puesta de sol (0°): ---</span>
+                    <span id="nightTimeLine">🌌 Inicio -18°: ---</span>
+                </div>
+            </div>
+
             <div id="autoCountdownBox" class="countdown-box">
                 ⏳ Auto ACTIVO — Próxima foto en: <span id="autoCountdownText">--:--</span>
+                <span style="font-weight:400;font-size:0.82rem;display:block;margin-top:2px;">
+                    Fotos en esta campaña: <strong id="photoCount">0</strong>
+                </span>
             </div>
         </div>
 
-        <!-- Control Canon adaptativo (M vs B) -->
+        <!-- 2. Despliegue: GPS Celular, Sitios Guardados y Duracion de Campana -->
+        <div class="card">
+            <h2>
+                <span>📍 Sitio y Campaña de Despliegue</span>
+                <span id="campaignModeBadge" class="badge astro">---</span>
+            </h2>
+            <div class="grid" style="margin-bottom:6px;">
+                <div><span class="label">Coordenadas</span><strong id="activeCoords">---</strong></div>
+                <div><span class="label">Carpeta de Fotos</span><strong id="activeFolder" style="font-size:0.8rem;word-break:break-all;">---</strong></div>
+            </div>
+            <div id="campaignEndsLine" class="label" style="margin-bottom:4px;"></div>
+
+            <details id="deployDetails">
+                <summary>⚙️ Configurar nueva ubicación / GPS / duración ▾</summary>
+
+                <div class="mode-actions" style="margin-top:10px;">
+                    <button class="primary" style="flex:1;padding:11px;" onclick="detectPhoneGPS()">📍 Usar GPS del Celular</button>
+                    <button id="simGpsBtn" class="small hidden" onclick="simulateNextGPS()">🧪 Simular GPS</button>
+                </div>
+
+                <div id="gpsStatusBanner" class="gps-alert hidden"></div>
+
+                <div style="margin-top:10px;">
+                    <label class="label" for="savedSiteSelect">O elegir un sitio ya visitado</label>
+                    <select id="savedSiteSelect" onchange="applySavedSite(this.value)">
+                        <option value="">-- Seleccionar sitio guardado --</option>
+                    </select>
+                </div>
+
+                <div style="margin-top:10px;">
+                    <label class="label" for="siteNameInput">Nombre del Sitio</label>
+                    <input type="text" id="siteNameInput" placeholder="Ej: Observatorio Cerro Tololo">
+                </div>
+
+                <div class="grid-3" style="margin-top:10px;">
+                    <div>
+                        <label class="label" for="latInput">Latitud</label>
+                        <input type="number" id="latInput" step="0.000001" placeholder="-33.0446">
+                    </div>
+                    <div>
+                        <label class="label" for="lonInput">Longitud</label>
+                        <input type="number" id="lonInput" step="0.000001" placeholder="-71.6126">
+                    </div>
+                    <div>
+                        <label class="label" for="altInput">Altitud [m]</label>
+                        <input type="number" id="altInput" step="1" value="20">
+                    </div>
+                </div>
+
+                <div style="margin-top:10px;">
+                    <label class="label" for="durationSelect">Tipo / Duración del Despliegue</label>
+                    <select id="durationSelect">
+                        <option value="test">Solo pruebas (permite día y noche)</option>
+                        <option value="1_night">1 noche (24 h • activa Solo Noche -18°)</option>
+                        <option value="1_week">1 semana (7 días • activa Solo Noche -18°)</option>
+                        <option value="continuous">Continuo / Indefinido (activa Solo Noche -18°)</option>
+                    </select>
+                </div>
+
+                <button class="ok full" style="width:100%;margin-top:12px;" onclick="activateCampaign()">
+                    ✅ Guardar y Activar Sitio / Campaña
+                </button>
+            </details>
+        </div>
+
+        <!-- 3. Control Canon adaptativo (M vs B) -->
         <div class="card">
             <h2>
                 <span>Control de Cámara</span>
-                <span id="camBattery" class="label">🔋 ---</span>
+                <span id="camBattery" class="label" style="margin:0;">🔋 ---</span>
             </h2>
 
             <div class="mode-banner">
@@ -248,13 +401,11 @@
             </div>
 
             <div class="grid">
-                <!-- Modo BULB: segundos -->
                 <div id="bulbExpGroup">
                     <label class="label" for="exposureTime">Exposición BULB [s]</label>
                     <input type="number" id="exposureTime" min="1" max="3600" value="10" onchange="syncAppSettings()">
                 </div>
 
-                <!-- Modo MANUAL: velocidad camara -->
                 <div id="manualShutterGroup" class="hidden">
                     <label class="label" for="camShutter">Velocidad Obturación (M)</label>
                     <select id="camShutter" onchange="updateCameraParam('shutterspeed', this.value)"></select>
@@ -277,7 +428,7 @@
             </div>
         </div>
 
-        <!-- Programacion y disparo -->
+        <!-- 4. Disparo y Modo Automatico -->
         <div class="card">
             <h2>Disparo y Modo Automático</h2>
             <div class="grid">
@@ -296,7 +447,7 @@
             <div class="setting-row">
                 <div>
                     <strong>Modo Solo Noche (UTC Astronómico)</strong>
-                    <span class="label" id="thresholdHint">Bloquea si el Sol está sobre el umbral</span>
+                    <span class="label" id="thresholdHint">Bloquea si el Sol está sobre -18°</span>
                 </div>
                 <input type="checkbox" id="nightMode" onchange="syncAppSettings()">
             </div>
@@ -310,23 +461,23 @@
             </div>
         </div>
 
-        <!-- Ultima fotografia -->
+        <!-- 5. Ultima fotografia -->
         <div class="card">
             <h2><span>Última Fotografía</span><span id="photoLabel" class="label" style="margin:0;">sin capturas</span></h2>
             <div class="photo-wrap">
                 <img id="photo" alt="Última foto SQC" style="display:none;">
-                <p id="noPhotoMsg" style="color:var(--muted);font-size:0.9rem;">Aún no hay fotografías en esta sesión.</p>
+                <p id="noPhotoMsg" style="color:var(--muted);font-size:0.9rem;">Aún no hay fotografías en esta campaña.</p>
             </div>
         </div>
 
-        <!-- Logs -->
+        <!-- 6. Consola y logs -->
         <div class="card">
             <h2><span>Consola y Bitácora</span><span class="label" style="margin:0;">logs/sqc.log</span></h2>
             <textarea id="console" readonly></textarea>
         </div>
 
         <div class="footer">
-            LabSens PUCV • Proyecto Blubo / SQC • Bloque A
+            LabSens PUCV • Proyecto Blubo / SQC • Bloque B
         </div>
     </div>
 
@@ -336,6 +487,23 @@
         let lastChoicesSig = {};
         let autoActive = false;
         let autoRemainingS = null;
+
+        // Estado solar para tick local cada 1s
+        let solarNightActive = false;
+        let solarCountdownS = null;
+        let sunsetCountdownS = null;
+        let sunsetBeforeNight = false;
+
+        // Estado sitios y GPS
+        let savedSites = [];
+        let matchedSiteId = null;
+        let lastGpsSource = "manual";
+        let simGpsIndex = 0;
+        const SIM_GPS_POINTS = [
+            { name: "LabSens PUCV - Valparaiso", lat: -33.0447, lon: -71.6125, alt: 22 },
+            { name: "Observatorio Cerro Tololo", lat: -30.1696, lon: -70.8065, alt: 2207 },
+            { name: "Parque Nacional Fray Jorge", lat: -30.6650, lon: -71.6780, alt: 450 }
+        ];
 
         function toggleTheme() {
             document.body.classList.toggle("light-mode");
@@ -348,6 +516,16 @@
             el.scrollTop = el.scrollHeight;
         }
 
+        function formatHMS(totalSeconds) {
+            if (totalSeconds === null || totalSeconds === undefined) return "--:--:--";
+            const s = Math.max(0, Math.floor(totalSeconds));
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            const r = s % 60;
+            const pad = n => String(n).padStart(2, "0");
+            return `${pad(h)}:${pad(m)}:${pad(r)}`;
+        }
+
         function formatMMSS(totalSeconds) {
             if (totalSeconds === null || totalSeconds === undefined) return "--:--";
             const s = Math.max(0, Math.floor(totalSeconds));
@@ -358,16 +536,230 @@
             return h > 0 ? `${pad(h)}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
         }
 
+        function formatLocalHour(isoStr) {
+            if (!isoStr) return "N/D";
+            const d = new Date(isoStr);
+            if (isNaN(d.getTime())) return "N/D";
+            return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+        }
+
         function showPhoto(photoName) {
             const img = document.getElementById("photo");
             const empty = document.getElementById("noPhotoMsg");
             const label = document.getElementById("photoLabel");
             if (photoName) {
                 currentPhoto = photoName;
-                img.src = "/photos/" + encodeURIComponent(photoName) + "?t=" + Date.now();
+                const safePath = photoName.split("/").map(encodeURIComponent).join("/");
+                img.src = "/photos/" + safePath + "?t=" + Date.now();
                 img.style.display = "block";
                 empty.style.display = "none";
-                label.textContent = photoName;
+                label.textContent = photoName.split("/").pop();
+            } else {
+                currentPhoto = "";
+                img.style.display = "none";
+                empty.style.display = "block";
+                label.textContent = "sin capturas";
+            }
+        }
+
+        function showGpsBanner(text, cssClass) {
+            const box = document.getElementById("gpsStatusBanner");
+            box.textContent = text;
+            box.className = "gps-alert " + (cssClass || "");
+        }
+
+        function loadSitesAndCampaign() {
+            fetch("/api/sites")
+            .then(r => r.json())
+            .then(data => {
+                savedSites = Array.isArray(data.sites) ? data.sites : [];
+                const sel = document.getElementById("savedSiteSelect");
+                sel.innerHTML = '<option value="">-- Seleccionar sitio guardado --</option>';
+                savedSites.forEach(s => {
+                    const opt = document.createElement("option");
+                    opt.value = s.id;
+                    opt.textContent = `${s.name} (${s.visits || 1} visitas)`;
+                    sel.appendChild(opt);
+                });
+                if (data.campaign) {
+                    renderCampaignSummary(data.campaign);
+                    if (!document.getElementById("siteNameInput").value) {
+                        document.getElementById("siteNameInput").value = data.campaign.site_name || "";
+                        document.getElementById("latInput").value = data.campaign.latitude ?? "";
+                        document.getElementById("lonInput").value = data.campaign.longitude ?? "";
+                        document.getElementById("altInput").value = data.campaign.elevation_m ?? 0;
+                        document.getElementById("durationSelect").value = data.campaign.duration_mode || "test";
+                    }
+                }
+            })
+            .catch(() => {});
+        }
+
+        function renderCampaignSummary(camp) {
+            if (!camp) return;
+            document.getElementById("activeSiteTitle").textContent = camp.site_name || "---";
+            document.getElementById("campaignModeBadge").textContent = camp.duration_label || camp.duration_mode || "---";
+            document.getElementById("activeCoords").textContent =
+                `${camp.latitude}, ${camp.longitude} (${camp.elevation_m || 0}m)`;
+            document.getElementById("activeFolder").textContent = "fotos/" + (camp.folder_name || "");
+            const endsEl = document.getElementById("campaignEndsLine");
+            if (camp.ends_utc) {
+                const d = new Date(camp.ends_utc);
+                endsEl.textContent = camp.expired
+                    ? "⚠️ Plazo de campaña cumplido."
+                    : `📅 Finaliza automáticamente: ${d.toLocaleString([], { dateStyle: "short", timeStyle: "short" })}`;
+            } else {
+                endsEl.textContent = "📅 Sin fecha de término automática.";
+            }
+        }
+
+        function applySavedSite(siteId) {
+            const site = savedSites.find(s => s.id === siteId);
+            if (!site) return;
+            matchedSiteId = site.id;
+            lastGpsSource = "saved_site";
+            document.getElementById("siteNameInput").value = site.name;
+            document.getElementById("latInput").value = site.latitude;
+            document.getElementById("lonInput").value = site.longitude;
+            document.getElementById("altInput").value = site.elevation_m || 0;
+            showGpsBanner(`Sitio guardado cargado: ${site.name} (visitado ${site.visits || 1} veces).`, "known");
+        }
+
+        function verifyCoordinatesOnServer(lat, lon, alt, suggestedName, source) {
+            lastGpsSource = source;
+            document.getElementById("latInput").value = Number(lat).toFixed(6);
+            document.getElementById("lonInput").value = Number(lon).toFixed(6);
+            document.getElementById("altInput").value = Math.round(Number(alt || 0));
+
+            fetch("/api/location/check", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ latitude: lat, longitude: lon })
+            })
+            .then(r => r.json())
+            .then(res => {
+                if (res.matched && res.site) {
+                    matchedSiteId = res.site.id;
+                    document.getElementById("siteNameInput").value = res.site.name;
+                    showGpsBanner(
+                        `✅ Sitio conocido detectado a ${res.distance_m} m: "${res.site.name}" (${res.site.visits || 1} visitas).`,
+                        "known"
+                    );
+                } else {
+                    matchedSiteId = null;
+                    document.getElementById("siteNameInput").value = suggestedName || "";
+                    const nearTxt = res.distance_m ? ` (el más cercano está a ${(res.distance_m / 1000).toFixed(1)} km)` : "";
+                    showGpsBanner(
+                        `🆕 Zona nueva detectada${nearTxt}. Escribe un nombre para guardarla.`,
+                        "new-site"
+                    );
+                }
+            })
+            .catch(() => {
+                showGpsBanner("Coordenadas cargadas. No se pudo verificar historial en el servidor.", "warn");
+            });
+        }
+
+        function detectPhoneGPS() {
+            if (!navigator.geolocation) {
+                showGpsBanner("Este navegador no soporta GPS. Ingresa las coordenadas manualmente.", "warn");
+                return;
+            }
+            showGpsBanner("📡 Solicitando ubicación GPS del dispositivo...", "");
+            navigator.geolocation.getCurrentPosition(
+                pos => {
+                    const lat = pos.coords.latitude;
+                    const lon = pos.coords.longitude;
+                    const alt = pos.coords.altitude || 0;
+                    verifyCoordinatesOnServer(lat, lon, alt, "", "phone_gps");
+                },
+                err => {
+                    let hint = "No se pudo obtener el GPS.";
+                    if (window.location.protocol !== "https:" && window.location.hostname !== "127.0.0.1" && window.location.hostname !== "localhost") {
+                        hint = "El navegador bloquea el GPS en HTTP (se habilitará con HTTPS en el Bloque C). Mientras tanto puedes ingresar coordenadas o usar un sitio guardado.";
+                    } else if (err.code === 1) {
+                        hint = "Permiso de ubicación denegado en el navegador. Activa el GPS y vuelve a intentar.";
+                    }
+                    showGpsBanner("⚠️ " + hint, "warn");
+                },
+                { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+            );
+        }
+
+        function simulateNextGPS() {
+            const pt = SIM_GPS_POINTS[simGpsIndex % SIM_GPS_POINTS.length];
+            simGpsIndex += 1;
+            verifyCoordinatesOnServer(pt.lat, pt.lon, pt.alt, pt.name, "sim_gps");
+        }
+
+        function activateCampaign() {
+            const payload = {
+                site_name: document.getElementById("siteNameInput").value.trim(),
+                latitude: parseFloat(document.getElementById("latInput").value),
+                longitude: parseFloat(document.getElementById("lonInput").value),
+                elevation_m: parseFloat(document.getElementById("altInput").value || "0"),
+                duration_mode: document.getElementById("durationSelect").value,
+                site_id: matchedSiteId,
+                gps_source: lastGpsSource
+            };
+
+            if (isNaN(payload.latitude) || isNaN(payload.longitude)) {
+                showGpsBanner("⚠️ Ingresa latitud y longitud válidas antes de guardar.", "warn");
+                return;
+            }
+
+            fetch("/api/campaign/start", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.ok) {
+                    document.getElementById("nightMode").checked = Boolean(data.night_only);
+                    showGpsBanner("✅ Sitio y campaña activados. Módulo solar recalculado al instante.", "known");
+                    document.getElementById("deployDetails").open = false;
+                    loadSitesAndCampaign();
+                    showPhoto(null);
+                    refreshStatus();
+                } else {
+                    showGpsBanner("⚠️ " + (data.message || "Error al guardar campaña"), "warn");
+                }
+            })
+            .catch(err => console.error(err));
+        }
+
+        function renderSolarCountdown(solar) {
+            if (!solar) return;
+            const hero = document.getElementById("astroHero");
+            const title = document.getElementById("astroTitle");
+            const big = document.getElementById("astroCountdown");
+            const sunsetLine = document.getElementById("sunsetLine");
+            const nightLine = document.getElementById("nightTimeLine");
+
+            solarNightActive = Boolean(solar.capture_allowed);
+            sunsetBeforeNight = Boolean(solar.sunset_before_night);
+            sunsetCountdownS = solar.seconds_to_sunset;
+
+            if (solarNightActive) {
+                solarCountdownS = solar.seconds_to_astro_dawn;
+                hero.classList.add("night-active");
+                title.textContent = `🌌 NOCHE ASTRONÓMICA ACTIVA (Sol ≤ ${solar.threshold_deg}°)`;
+                big.textContent = solarCountdownS !== null ? `Fin noche en ${formatHMS(solarCountdownS)}` : "Noche activa";
+                sunsetLine.textContent = `☀️ Amanecer (${solar.threshold_deg}°): ${formatLocalHour(solar.next_astro_dawn_iso)} local`;
+                nightLine.textContent = `✅ Captura Solo Noche habilitada`;
+            } else {
+                solarCountdownS = solar.seconds_to_astro_night;
+                hero.classList.remove("night-active");
+                title.textContent = `🌌 Inicio Noche Astronómica (${solar.threshold_deg}°) en:`;
+                big.textContent = solarCountdownS !== null ? formatHMS(solarCountdownS) : "No alcanza -18° hoy";
+
+                if (sunsetBeforeNight) {
+                    sunsetLine.textContent = `🌅 Puesta de sol (0°): ${formatLocalHour(solar.next_sunset_iso)} (en ${formatHMS(sunsetCountdownS)})`;
+                } else {
+                    sunsetLine.textContent = `🌇 Crepúsculo en curso (Sol bajo 0°)`;
+                }
+                nightLine.textContent = `🌌 Hora -18°: ${formatLocalHour(solar.next_astro_night_iso)} local`;
             }
         }
 
@@ -411,6 +803,7 @@
         function renderCameraUI(cam, expBulbS, isSim) {
             if (!cam) return;
             document.getElementById("simDialBtn").classList.toggle("hidden", !isSim);
+            document.getElementById("simGpsBtn").classList.toggle("hidden", !isSim);
             document.getElementById("camModel").textContent = cam.model || "---";
             document.getElementById("camBattery").textContent = "🔋 " + (cam.battery || "---");
 
@@ -595,6 +988,9 @@
                 document.getElementById("thresholdHint").textContent =
                     "Bloquea si el Sol está sobre " + data.solar.threshold_deg + "° (" + data.solar.site_name + ")";
 
+                renderSolarCountdown(data.solar);
+                renderCampaignSummary(data.campaign);
+
                 autoActive = Boolean(data.auto);
                 autoRemainingS = data.next_auto_in_s;
                 const box = document.getElementById("autoCountdownBox");
@@ -612,21 +1008,32 @@
 
                 renderCameraUI(data.camera, data.exposure_s, data.simulation);
 
-                if (data.latest_photo && data.latest_photo !== currentPhoto) {
+                if (data.latest_photo !== currentPhoto) {
                     showPhoto(data.latest_photo);
                 }
             })
             .catch(() => {});
         }
 
-        // Tick local de 1 segundo para que la cuenta regresiva avance fluido
+        // Tick local de 1 segundo para ambas cuentas regresivas (Auto y Sol -18)
         setInterval(() => {
             if (autoActive && autoRemainingS !== null && autoRemainingS > 0) {
                 autoRemainingS -= 1;
                 document.getElementById("autoCountdownText").textContent = formatMMSS(autoRemainingS);
             }
+            if (solarCountdownS !== null && solarCountdownS > 0) {
+                solarCountdownS -= 1;
+                const big = document.getElementById("astroCountdown");
+                big.textContent = solarNightActive
+                    ? `Fin noche en ${formatHMS(solarCountdownS)}`
+                    : formatHMS(solarCountdownS);
+            }
+            if (!solarNightActive && sunsetBeforeNight && sunsetCountdownS !== null && sunsetCountdownS > 0) {
+                sunsetCountdownS -= 1;
+            }
         }, 1000);
 
+        loadSitesAndCampaign();
         loadInitialLogs();
         setInterval(pollMessages, 1500);
         setInterval(refreshStatus, 2500);

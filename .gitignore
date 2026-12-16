@@ -6,3 +6,6 @@ fotos/
 *.cr2
 *.CR2
 logs/
+
+config/sites.json
+config/campaign.json

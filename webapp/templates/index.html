@@ -6,22 +6,26 @@
     <title>SQC - LabSens PUCV</title>
     <style>
         :root {
-            --bg: #0f141d;
-            --card: #182130;
+            --bg: #0c111b;
+            --card: #161f2e;
+            --surface: #0f1724;
             --text: #e8eef7;
-            --muted: #98a6bd;
+            --muted: #94a3b8;
             --primary: #2563eb;
+            --bulb: #7c3aed;
+            --manual: #0284c7;
             --danger: #dc2626;
             --ok: #16a34a;
             --warn: #d97706;
-            --border: #2a364c;
+            --border: #263349;
         }
         body.light-mode {
-            --bg: #f4f6fa;
+            --bg: #f1f5f9;
             --card: #ffffff;
-            --text: #1b2432;
-            --muted: #5a667a;
-            --border: #d5dce6;
+            --surface: #f8fafc;
+            --text: #0f172a;
+            --muted: #64748b;
+            --border: #cbd5e1;
         }
         * { box-sizing: border-box; }
         body {
@@ -32,59 +36,86 @@
             display: flex;
             justify-content: center;
             min-height: 100vh;
-            padding: 16px;
+            padding: 12px;
         }
         .container {
             width: 100%;
-            max-width: 560px;
+            max-width: 540px;
             display: flex;
             flex-direction: column;
-            gap: 14px;
+            gap: 12px;
         }
         .header {
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
         }
-        h1 { margin: 0; font-size: 1.45rem; }
-        h2 { margin: 0 0 8px 0; font-size: 1rem; color: var(--muted); }
+        h1 { margin: 0; font-size: 1.35rem; }
+        h2 { margin: 0 0 10px 0; font-size: 0.95rem; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
         .badge {
             display: inline-block;
             padding: 4px 10px;
             border-radius: 999px;
-            font-size: 0.78rem;
+            font-size: 0.75rem;
             font-weight: 700;
             background: var(--warn);
             color: #fff;
         }
         .badge.ok { background: var(--ok); }
+        .badge.bulb { background: var(--bulb); }
+        .badge.manual { background: var(--manual); }
+        .badge.danger { background: var(--danger); }
         .card {
             background: var(--card);
             border: 1px solid var(--border);
-            border-radius: 12px;
+            border-radius: 14px;
             padding: 14px;
         }
         .grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 8px 12px;
+            gap: 10px 12px;
             font-size: 0.9rem;
         }
-        .label { color: var(--muted); font-size: 0.78rem; display: block; }
-        .oled-box {
-            margin-top: 10px;
-            background: #06090f;
-            color: #38bdf8;
-            font-family: monospace;
-            padding: 10px;
-            border-radius: 8px;
-            border: 1px solid #1e293b;
-            font-size: 0.85rem;
-            line-height: 1.4;
+        .label { color: var(--muted); font-size: 0.76rem; display: block; margin-bottom: 3px; }
+        .mode-banner {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 12px;
+            border-radius: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            margin-bottom: 12px;
         }
+        .mode-banner-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .mode-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .countdown-box {
+            display: none;
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: rgba(22, 163, 74, 0.16);
+            border: 1px solid var(--ok);
+            font-weight: 700;
+            text-align: center;
+            font-size: 0.95rem;
+        }
+        .countdown-box.active { display: block; }
         .photo-wrap {
             text-align: center;
-            min-height: 180px;
+            min-height: 160px;
             display: flex;
             flex-direction: column;
             justify-content: center;
@@ -92,35 +123,33 @@
         }
         .photo-wrap img {
             max-width: 100%;
-            border-radius: 8px;
+            border-radius: 10px;
             border: 1px solid var(--border);
         }
-        .settings {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
+        input[type="number"], select {
+            width: 100%;
+            padding: 10px;
+            border-radius: 9px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            font-size: 0.95rem;
         }
-        .setting-full {
-            grid-column: 1 / -1;
+        .setting-row {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 8px 10px;
-            background: rgba(128,128,128,0.08);
-            border-radius: 8px;
-        }
-        input[type="number"] {
-            width: 100%;
+            gap: 10px;
             padding: 10px;
-            border-radius: 8px;
+            background: var(--surface);
             border: 1px solid var(--border);
-            background: var(--bg);
-            color: var(--text);
-            font-size: 1rem;
+            border-radius: 10px;
+            margin-top: 10px;
         }
         input[type="checkbox"] {
             width: 22px;
             height: 22px;
+            flex-shrink: 0;
             cursor: pointer;
         }
         .controls {
@@ -131,40 +160,47 @@
         button {
             padding: 14px 12px;
             border: none;
-            border-radius: 10px;
-            font-size: 1rem;
-            font-weight: 600;
+            border-radius: 11px;
+            font-size: 0.98rem;
+            font-weight: 700;
             cursor: pointer;
             color: #fff;
             background: #475569;
+            touch-action: manipulation;
         }
+        button:active { transform: scale(0.98); }
         button.primary { background: var(--primary); }
+        button.bulb-btn { background: var(--bulb); }
+        button.manual-btn { background: var(--manual); }
         button.ok { background: var(--ok); }
         button.danger { background: var(--danger); }
         button.full { grid-column: 1 / -1; }
-        button.icon-btn {
-            padding: 8px 12px;
+        button.small {
+            padding: 7px 10px;
+            font-size: 0.8rem;
+            border-radius: 8px;
             background: var(--card);
             border: 1px solid var(--border);
             color: var(--text);
         }
         textarea {
             width: 100%;
-            height: 135px;
+            height: 150px;
             font-family: monospace;
-            font-size: 0.85rem;
+            font-size: 0.8rem;
             padding: 10px;
-            border-radius: 8px;
+            border-radius: 9px;
             border: 1px solid var(--border);
-            background: var(--bg);
+            background: var(--surface);
             color: var(--text);
             resize: vertical;
         }
+        .hidden { display: none !important; }
         .footer {
             text-align: center;
             color: var(--muted);
-            font-size: 0.82rem;
-            padding-bottom: 12px;
+            font-size: 0.78rem;
+            padding: 6px 0 14px;
         }
     </style>
 </head>
@@ -175,74 +211,131 @@
                 <h1>SQC • LabSens PUCV</h1>
                 <span id="modeBadge" class="badge">Cargando...</span>
             </div>
-            <button class="icon-btn" onclick="toggleTheme()" title="Cambiar tema">🌓</button>
+            <button class="small" onclick="toggleTheme()" title="Cambiar tema">🌓 Tema</button>
         </div>
 
+        <!-- Telemetria solar y sistema -->
         <div class="card">
-            <h2>Telemetría Astronómica y Sistema</h2>
+            <h2><span>Telemetría y Estado</span><span id="netBadge" class="label">---</span></h2>
             <div class="grid">
                 <div><span class="label">Hora UTC</span><strong id="utcTime">---</strong></div>
                 <div><span class="label">Elevación Solar</span><strong id="sunElev">---</strong></div>
                 <div><span class="label">Fase del Cielo</span><strong id="skyPhase">---</strong></div>
-                <div><span class="label">Red / IP</span><strong id="netInfo">---</strong></div>
-                <div><span class="label">Modo Captura</span><strong id="captureMode">---</strong></div>
                 <div><span class="label">Fotos Sesión</span><strong id="photoCount">0</strong></div>
             </div>
-            <div class="oled-box" id="oledMirror">
-                OLED: esperando estado...
+            <div id="autoCountdownBox" class="countdown-box">
+                ⏳ Auto ACTIVO — Próxima foto en: <span id="autoCountdownText">--:--</span>
             </div>
         </div>
 
+        <!-- Control Canon adaptativo (M vs B) -->
         <div class="card">
-            <h2>Última Fotografía (<span id="photoLabel">sin capturas</span>)</h2>
-            <div class="photo-wrap">
-                <img id="photo" alt="Última foto SQC" style="display:none;">
-                <p id="noPhotoMsg" style="color:var(--muted);">Aún no hay fotografías en esta sesión.</p>
+            <h2>
+                <span>Control de Cámara</span>
+                <span id="camBattery" class="label">🔋 ---</span>
+            </h2>
+
+            <div class="mode-banner">
+                <div class="mode-banner-top">
+                    <span id="dialBadge" class="badge">Leyendo dial...</span>
+                    <span id="camModel" class="label" style="margin:0;">---</span>
+                </div>
+                <span id="dialHint" class="label" style="margin:0;">Detectando configuración de la Canon...</span>
+                <div class="mode-actions">
+                    <button class="small" onclick="refreshCamera()">🔄 Sincronizar cámara</button>
+                    <button id="simDialBtn" class="small hidden" onclick="toggleSimDial()">🎛️ Simular dial (M ↔ B)</button>
+                </div>
+            </div>
+
+            <div class="grid">
+                <!-- Modo BULB: segundos -->
+                <div id="bulbExpGroup">
+                    <label class="label" for="exposureTime">Exposición BULB [s]</label>
+                    <input type="number" id="exposureTime" min="1" max="3600" value="10" onchange="syncAppSettings()">
+                </div>
+
+                <!-- Modo MANUAL: velocidad camara -->
+                <div id="manualShutterGroup" class="hidden">
+                    <label class="label" for="camShutter">Velocidad Obturación (M)</label>
+                    <select id="camShutter" onchange="updateCameraParam('shutterspeed', this.value)"></select>
+                </div>
+
+                <div>
+                    <label class="label" for="camIso">ISO</label>
+                    <select id="camIso" onchange="updateCameraParam('iso', this.value)"></select>
+                </div>
+
+                <div>
+                    <label class="label" for="camAperture">Apertura (f/)</label>
+                    <select id="camAperture" onchange="updateCameraParam('aperture', this.value)"></select>
+                </div>
+
+                <div>
+                    <label class="label" for="camFormat">Formato Imagen</label>
+                    <select id="camFormat" onchange="updateCameraParam('imageformat', this.value)"></select>
+                </div>
             </div>
         </div>
 
+        <!-- Programacion y disparo -->
         <div class="card">
-            <h2>Configuración de Captura</h2>
-            <div class="settings">
+            <h2>Disparo y Modo Automático</h2>
+            <div class="grid">
                 <div>
                     <label class="label" for="timeInput">Intervalo Auto [min]</label>
-                    <input type="number" id="timeInput" min="1" max="1000" value="5" onchange="syncSettings()">
+                    <input type="number" id="timeInput" min="1" max="1440" value="5" onchange="syncAppSettings()">
                 </div>
+                <div style="display:flex;align-items:flex-end;">
+                    <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;cursor:pointer;padding-bottom:8px;">
+                        <input type="checkbox" id="shootNowCheck" checked>
+                        <span>Disparar 1ª foto al iniciar Auto</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="setting-row">
                 <div>
-                    <label class="label" for="exposureTime">Exposición [s]</label>
-                    <input type="number" id="exposureTime" min="1" max="1000" value="10" onchange="syncSettings()">
+                    <strong>Modo Solo Noche (UTC Astronómico)</strong>
+                    <span class="label" id="thresholdHint">Bloquea si el Sol está sobre el umbral</span>
                 </div>
-                <div class="setting-full">
-                    <div>
-                        <strong>Modo Solo Noche (UTC Astronómico)</strong>
-                        <span class="label" id="thresholdHint">Bloquea fotos si el Sol está sobre el umbral</span>
-                    </div>
-                    <input type="checkbox" id="nightMode" onchange="syncSettings()">
-                </div>
+                <input type="checkbox" id="nightMode" onchange="syncAppSettings()">
+            </div>
+
+            <div class="controls" style="margin-top:12px;">
+                <button id="shootBtn" class="primary full" onclick="sendActionWithTime('Button 1')">📸 Tomar Foto</button>
+                <button class="ok" onclick="sendActionWithTime('Button 2')">▶️ Iniciar Auto</button>
+                <button onclick="sendAction('Button 3')">⏹️ Detener Auto</button>
+                <button class="danger" onclick="confirmPower('Reboot')">🔄 Reiniciar</button>
+                <button class="danger" onclick="confirmPower('Shutdown')">⏻ Apagar</button>
             </div>
         </div>
 
-        <div class="controls">
-            <button class="primary full" onclick="sendActionWithTime('Button 1')">📸 Tomar Foto Manual</button>
-            <button class="ok" onclick="sendActionWithTime('Button 2')">▶️ Iniciar Auto</button>
-            <button onclick="sendAction('Button 3')">⏹️ Detener Auto</button>
-            <button class="danger" onclick="confirmPower('Reboot')">🔄 Reiniciar</button>
-            <button class="danger" onclick="confirmPower('Shutdown')">⏻ Apagar</button>
+        <!-- Ultima fotografia -->
+        <div class="card">
+            <h2><span>Última Fotografía</span><span id="photoLabel" class="label" style="margin:0;">sin capturas</span></h2>
+            <div class="photo-wrap">
+                <img id="photo" alt="Última foto SQC" style="display:none;">
+                <p id="noPhotoMsg" style="color:var(--muted);font-size:0.9rem;">Aún no hay fotografías en esta sesión.</p>
+            </div>
         </div>
 
+        <!-- Logs -->
         <div class="card">
-            <h2>Consola del Sistema</h2>
+            <h2><span>Consola y Bitácora</span><span class="label" style="margin:0;">logs/sqc.log</span></h2>
             <textarea id="console" readonly></textarea>
         </div>
 
         <div class="footer">
-            LabSens PUCV • Proyecto Blubo / SQC • Rama <code>sqc-camera</code>
+            LabSens PUCV • Proyecto Blubo / SQC • Bloque A
         </div>
     </div>
 
     <script>
         let currentPhoto = "";
         let initializedInputs = false;
+        let lastChoicesSig = {};
+        let autoActive = false;
+        let autoRemainingS = null;
 
         function toggleTheme() {
             document.body.classList.toggle("light-mode");
@@ -253,6 +346,16 @@
             const el = document.getElementById("console");
             el.value += msg + "\n";
             el.scrollTop = el.scrollHeight;
+        }
+
+        function formatMMSS(totalSeconds) {
+            if (totalSeconds === null || totalSeconds === undefined) return "--:--";
+            const s = Math.max(0, Math.floor(totalSeconds));
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            const r = s % 60;
+            const pad = n => String(n).padStart(2, "0");
+            return h > 0 ? `${pad(h)}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
         }
 
         function showPhoto(photoName) {
@@ -268,22 +371,143 @@
             }
         }
 
+        function populateSelect(id, cfg) {
+            const sel = document.getElementById(id);
+            if (!sel || !cfg) return;
+            const choices = Array.isArray(cfg.choices) ? cfg.choices : [];
+            const current = cfg.current || "";
+            const sig = JSON.stringify(choices);
+
+            if (lastChoicesSig[id] !== sig) {
+                sel.innerHTML = "";
+                if (choices.length === 0) {
+                    const opt = document.createElement("option");
+                    opt.value = current;
+                    opt.textContent = current || "No disponible";
+                    sel.appendChild(opt);
+                } else {
+                    choices.forEach(c => {
+                        const opt = document.createElement("option");
+                        opt.value = c;
+                        opt.textContent = c;
+                        sel.appendChild(opt);
+                    });
+                }
+                lastChoicesSig[id] = sig;
+            }
+
+            sel.disabled = Boolean(cfg.readonly) || choices.length === 0;
+            if (document.activeElement !== sel && current) {
+                if (![...sel.options].some(o => o.value === current)) {
+                    const opt = document.createElement("option");
+                    opt.value = current;
+                    opt.textContent = current;
+                    sel.appendChild(opt);
+                }
+                sel.value = current;
+            }
+        }
+
+        function renderCameraUI(cam, expBulbS, isSim) {
+            if (!cam) return;
+            document.getElementById("simDialBtn").classList.toggle("hidden", !isSim);
+            document.getElementById("camModel").textContent = cam.model || "---";
+            document.getElementById("camBattery").textContent = "🔋 " + (cam.battery || "---");
+
+            const dialBadge = document.getElementById("dialBadge");
+            const dialHint = document.getElementById("dialHint");
+            const bulbGroup = document.getElementById("bulbExpGroup");
+            const manualGroup = document.getElementById("manualShutterGroup");
+            const shootBtn = document.getElementById("shootBtn");
+
+            populateSelect("camIso", cam.iso);
+            populateSelect("camAperture", cam.aperture);
+            populateSelect("camShutter", cam.shutterspeed);
+            populateSelect("camFormat", cam.imageformat);
+
+            if (!cam.connected) {
+                dialBadge.textContent = "CÁMARA NO DETECTADA";
+                dialBadge.className = "badge danger";
+                dialHint.textContent = "Conecta y enciende la Canon por USB, luego pulsa Sincronizar.";
+                bulbGroup.classList.remove("hidden");
+                manualGroup.classList.add("hidden");
+                shootBtn.className = "primary full";
+                shootBtn.textContent = "📸 Tomar Foto Manual";
+                return;
+            }
+
+            if (cam.dial_mode === "BULB") {
+                dialBadge.textContent = "CÁMARA EN MODO BULB (B)";
+                dialBadge.className = "badge bulb";
+                dialHint.textContent = "Exposición larga controlada por la Raspberry Pi (ideal para noche).";
+                bulbGroup.classList.remove("hidden");
+                manualGroup.classList.add("hidden");
+                shootBtn.className = "bulb-btn full";
+                const expVal = document.getElementById("exposureTime").value || expBulbS;
+                shootBtn.textContent = `📸 Tomar Foto BULB (${expVal}s)`;
+            } else if (cam.dial_mode === "MANUAL") {
+                dialBadge.textContent = "CÁMARA EN MODO MANUAL (M)";
+                dialBadge.className = "badge manual";
+                dialHint.textContent = "Velocidad controlada por la Canon (1/4000s hasta 30s).";
+                bulbGroup.classList.add("hidden");
+                manualGroup.classList.remove("hidden");
+                shootBtn.className = "manual-btn full";
+                const sh = (cam.shutterspeed && cam.shutterspeed.current) ? cam.shutterspeed.current : "?";
+                shootBtn.textContent = `📸 Tomar Foto MANUAL (${sh}s)`;
+            } else {
+                dialBadge.textContent = `MODO DIAL: ${cam.dial_raw || "DESCONOCIDO"}`;
+                dialBadge.className = "badge";
+                dialHint.textContent = "Gira el dial físico de la Canon a M (Manual) o B (Bulb) y sincroniza.";
+                bulbGroup.classList.add("hidden");
+                manualGroup.classList.remove("hidden");
+                shootBtn.className = "primary full";
+                shootBtn.textContent = "📸 Tomar Foto";
+            }
+        }
+
         function getSettingsPayload() {
             return {
                 time: document.getElementById("timeInput").value,
                 exposureTime: document.getElementById("exposureTime").value,
-                nightMode: document.getElementById("nightMode").checked
+                nightMode: document.getElementById("nightMode").checked,
+                shootNow: document.getElementById("shootNowCheck").checked
             };
         }
 
-        function syncSettings() {
+        function syncAppSettings() {
             fetch("/settings", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(getSettingsPayload())
             })
             .then(r => r.json())
-            .then(data => { if (data.message) logLine(data.message); })
+            .then(() => refreshStatus())
+            .catch(err => console.error(err));
+        }
+
+        function refreshCamera() {
+            logLine("Sincronizando parámetros con la cámara...");
+            fetch("/api/camera/refresh", { method: "POST" })
+            .then(r => r.json())
+            .then(() => refreshStatus())
+            .catch(err => console.error(err));
+        }
+
+        function toggleSimDial() {
+            fetch("/api/camera/sim_dial", { method: "POST" })
+            .then(r => r.json())
+            .then(() => refreshStatus())
+            .catch(err => console.error(err));
+        }
+
+        function updateCameraParam(key, value) {
+            fetch("/api/camera/settings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ [key]: value })
+            })
+            .then(r => r.json())
+            .then(() => refreshStatus())
             .catch(err => console.error(err));
         }
 
@@ -294,10 +518,7 @@
                 body: JSON.stringify({ button })
             })
             .then(r => r.json())
-            .then(data => {
-                if (data.message) logLine(data.message);
-                refreshStatus();
-            })
+            .then(() => refreshStatus())
             .catch(err => console.error(err));
         }
 
@@ -310,7 +531,6 @@
             })
             .then(r => r.json())
             .then(data => {
-                if (data.message) logLine(data.message);
                 if (data.photo_name) showPhoto(data.photo_name);
                 refreshStatus();
             })
@@ -324,6 +544,19 @@
             }
         }
 
+        function loadInitialLogs() {
+            fetch("/api/logs")
+            .then(r => r.json())
+            .then(data => {
+                if (data.lines && data.lines.length) {
+                    const el = document.getElementById("console");
+                    el.value = data.lines.join("\n") + "\n";
+                    el.scrollTop = el.scrollHeight;
+                }
+            })
+            .catch(() => {});
+        }
+
         function pollMessages() {
             fetch("/send_message", {
                 method: "POST",
@@ -331,7 +564,13 @@
                 body: JSON.stringify({})
             })
             .then(r => r.json())
-            .then(data => { if (data.message) logLine(data.message); })
+            .then(data => {
+                if (Array.isArray(data.messages)) {
+                    data.messages.forEach(logLine);
+                } else if (data.message) {
+                    logLine(data.message);
+                }
+            })
             .catch(() => {});
         }
 
@@ -351,17 +590,17 @@
                 document.getElementById("utcTime").textContent = data.solar.utc_iso;
                 document.getElementById("sunElev").textContent = data.solar.sun_elevation_deg + "°";
                 document.getElementById("skyPhase").textContent = data.solar.phase;
-                document.getElementById("netInfo").textContent = data.network_mode + " (" + data.ip_addr + ")";
-                document.getElementById("captureMode").textContent = data.auto ? ("AUTO cada " + data.interval_min + "m") : "MANUAL";
+                document.getElementById("netBadge").textContent = data.network_mode + " (" + data.ip_addr + ")";
                 document.getElementById("photoCount").textContent = data.photo_count;
                 document.getElementById("thresholdHint").textContent =
                     "Bloquea si el Sol está sobre " + data.solar.threshold_deg + "° (" + data.solar.site_name + ")";
 
-                const oledBox = document.getElementById("oledMirror");
-                if (data.oled_awake) {
-                    oledBox.innerHTML = data.oled_lines.map(l => l || "&nbsp;").join("<br>");
-                } else {
-                    oledBox.textContent = "[OLED APAGADO — ahorro y cero luz parásita tras 120 s]";
+                autoActive = Boolean(data.auto);
+                autoRemainingS = data.next_auto_in_s;
+                const box = document.getElementById("autoCountdownBox");
+                box.classList.toggle("active", autoActive);
+                if (autoActive) {
+                    document.getElementById("autoCountdownText").textContent = formatMMSS(autoRemainingS);
                 }
 
                 if (!initializedInputs) {
@@ -371,6 +610,8 @@
                     initializedInputs = true;
                 }
 
+                renderCameraUI(data.camera, data.exposure_s, data.simulation);
+
                 if (data.latest_photo && data.latest_photo !== currentPhoto) {
                     showPhoto(data.latest_photo);
                 }
@@ -378,10 +619,18 @@
             .catch(() => {});
         }
 
+        // Tick local de 1 segundo para que la cuenta regresiva avance fluido
+        setInterval(() => {
+            if (autoActive && autoRemainingS !== null && autoRemainingS > 0) {
+                autoRemainingS -= 1;
+                document.getElementById("autoCountdownText").textContent = formatMMSS(autoRemainingS);
+            }
+        }, 1000);
+
+        loadInitialLogs();
         setInterval(pollMessages, 1500);
         setInterval(refreshStatus, 2500);
         refreshStatus();
-        pollMessages();
     </script>
 </body>
 </html>

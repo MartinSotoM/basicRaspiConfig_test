@@ -5,3 +5,4 @@ __pycache__/
 fotos/
 *.cr2
 *.CR2
+logs/

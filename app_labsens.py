@@ -1,29 +1,30 @@
 from __future__ import annotations
 
+import logging
 import os
 import platform
-import random
 import re
-import shutil
 import socket
 import subprocess
 import threading
 import time
 from collections import deque
 from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
 
 from flask import Flask, jsonify, render_template, request, send_from_directory
 from PIL import Image, ImageDraw, ImageFont
 
+from modules.camera_controller import CameraController
 from modules.solar_schedule import SolarSchedule
 
 # ==========================================================
 # Deteccion automatica de hardware (Raspberry Pi vs PC)
 # ==========================================================
 try:
-    import RPi.GPIO as GPIO
+    import RPi.GPIO as GPIO  # type: ignore[import-not-found]
 
     HAS_GPIO = True
 except Exception:
@@ -31,8 +32,8 @@ except Exception:
     HAS_GPIO = False
 
 try:
-    from luma.core.interface.serial import i2c
-    from luma.oled.device import ssd1306
+    from luma.core.interface.serial import i2c  # type: ignore[import-not-found]
+    from luma.oled.device import ssd1306  # type: ignore[import-not-found]
 
     HAS_OLED_LIB = True
 except Exception:
@@ -47,13 +48,30 @@ SIMULATION_MODE = (
 )
 
 # ==========================================================
-# Rutas portables y configuracion general
+# Rutas portables y sistema de logs persistente (logs/sqc.log)
 # ==========================================================
 BASE_DIR = Path(__file__).resolve().parent
 WEBAPP_DIR = BASE_DIR / "webapp"
 PHOTO_FOLDER = BASE_DIR / "fotos"
+LOG_DIR = BASE_DIR / "logs"
+LOG_FILE = LOG_DIR / "sqc.log"
 ACCESSPOPUP_LOCAL_BIN = WEBAPP_DIR / "AccessPopup" / "accesspopup"
 ACCESSPOPUP_SYSTEM_BIN = "accesspopup"
+
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+logger = logging.getLogger("sqc")
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    _file_handler = RotatingFileHandler(
+        LOG_FILE,
+        maxBytes=2 * 1024 * 1024,  # 2 MB por archivo
+        backupCount=5,             # maximo ~10 MB en total
+        encoding="utf-8",
+    )
+    _formatter = logging.Formatter("%(asctime)s UTC | %(levelname)s | %(message)s", "%Y-%m-%d %H:%M:%S")
+    _formatter.converter = time.gmtime
+    _file_handler.setFormatter(_formatter)
+    logger.addHandler(_file_handler)
 
 app = Flask(
     __name__,
@@ -67,10 +85,7 @@ DISPLAY_WIDTH = 128
 DISPLAY_HEIGHT = 64
 DISPLAY_ROTATE = 0
 
-# Boton a GND con pull-up interno
 BUTTON_PIN = 26
-
-# LED RGB anodo comun (LOW = encendido, HIGH = apagado)
 LED_R_PIN = 23
 LED_G_PIN = 24
 LED_B_PIN = 12
@@ -89,15 +104,16 @@ TRIPLE_PRESS_WINDOW_S = 1.2
 SUDO_REBOOT_CMD = ["sudo", "-n", "/usr/sbin/reboot"]
 SUDO_SHUTDOWN_CMD = ["sudo", "-n", "/usr/sbin/shutdown", "-h", "now"]
 
-# Modulo astronomico UTC
+# Modulos principales
 solar_schedule = SolarSchedule()
+camera_ctrl = CameraController(PHOTO_FOLDER, simulation=SIMULATION_MODE)
 
 # ==========================================================
 # Estado global
 # ==========================================================
 MSG_LOCK = threading.Lock()
-PHOTO_LOCK = threading.Lock()
-MSG_QUEUE: deque[str] = deque(maxlen=200)
+AUTO_LOCK = threading.Lock()
+MSG_QUEUE: deque[str] = deque(maxlen=250)
 
 serial_if = None
 oled = None
@@ -105,8 +121,8 @@ font_default = None
 font_big = None
 
 auto = False
-interval_ms = 5 * 60 * 1000
-next_auto_shot_ms = 0
+interval_s = 5 * 60
+next_auto_shot_mono: Optional[float] = None
 exposure_s = 10
 photo_count = 0
 night_only = False
@@ -117,45 +133,55 @@ system_error_latched = False
 
 ssid = "-"
 ip_addr = "-"
-network_mode = "OFF"  # WIFI / AP / ETH / SIM / OFF
+network_mode = "OFF"
 current_led_color = "off"
 oled_lines = ["", "", "", ""]
 oled_is_on = True
 
 startup_ready = False
-startup_fault_latched = False
-startup_fault_reason = ""
 shutdown_in_progress = False
-
 display_available = False
-camera_available = False
 
 last_user_activity = time.monotonic()
 last_led_flash = 0.0
 
 
 # ==========================================================
-# Utilidades basicas
+# Utilidades basicas y logs
 # ==========================================================
-def now_ms() -> int:
-    return int(time.monotonic() * 1000)
-
-
 def trim(txt: object, max_len: int = 21) -> str:
     return str(txt)[:max_len]
 
 
-def push_msg(msg: str) -> None:
+def push_msg(msg: str, level: str = "info") -> None:
     stamp = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+    line = f"{stamp} | {msg}"
     with MSG_LOCK:
-        MSG_QUEUE.append(f"{stamp} | {msg}")
+        MSG_QUEUE.append(line)
+    if level == "error":
+        logger.error(msg)
+    elif level == "warning":
+        logger.warning(msg)
+    else:
+        logger.info(msg)
 
 
-def pop_msg() -> str:
+def pop_all_msgs() -> list[str]:
+    out = []
     with MSG_LOCK:
-        if MSG_QUEUE:
-            return MSG_QUEUE.popleft()
-    return ""
+        while MSG_QUEUE:
+            out.append(MSG_QUEUE.popleft())
+    return out
+
+
+def read_recent_logs(max_lines: int = 40) -> list[str]:
+    if not LOG_FILE.exists():
+        return []
+    try:
+        lines = LOG_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+        return lines[-max_lines:]
+    except Exception:
+        return []
 
 
 def get_font():
@@ -171,11 +197,10 @@ def get_font():
 def get_big_font():
     global font_big
     if font_big is None:
-        candidates = [
+        for path in (
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        ]
-        for path in candidates:
+        ):
             if os.path.exists(path):
                 try:
                     font_big = ImageFont.truetype(path, 22)
@@ -188,7 +213,7 @@ def get_big_font():
 
 
 def outputs_awake() -> bool:
-    if shutdown_in_progress or startup_fault_latched or not startup_ready:
+    if shutdown_in_progress or not startup_ready:
         return True
     return (time.monotonic() - last_user_activity) < max(DISPLAY_TIMEOUT_S, LED_TIMEOUT_S)
 
@@ -201,7 +226,7 @@ def touch_user_activity() -> None:
 
 def current_mode_label() -> str:
     if auto:
-        mins = max(1, interval_ms // 60000)
+        mins = max(1, interval_s // 60)
         return f"AUTO {mins}m"
     return "MANUAL"
 
@@ -229,11 +254,11 @@ def init_display() -> tuple[bool, str]:
         oled.contrast(255)
         display_available = True
         shutdown_display()
-        return True, "Display OK"
+        return True, "Display OLED OK"
     except Exception as exc:
         display_available = False
         oled = None
-        return False, f"Display no detectado: {exc}"
+        return False, f"Sin display OLED conectado ({exc})"
 
 
 def shutdown_display() -> None:
@@ -297,7 +322,6 @@ def update_display(force: bool = False) -> None:
     global oled_lines, oled_is_on
     if not display_available:
         return
-
     if not force and not outputs_awake():
         shutdown_display()
         return
@@ -323,7 +347,6 @@ def update_display(force: bool = False) -> None:
 
     if SIMULATION_MODE or oled is None:
         return
-
     try:
         image = Image.new("1", (oled.width, oled.height), 0)
         draw = ImageDraw.Draw(image)
@@ -375,9 +398,7 @@ def led_set(color: str) -> None:
 
 
 def led_short_flash(color: str, width_s: float = LED_FLASH_WIDTH_S) -> None:
-    if startup_fault_latched or shutdown_in_progress:
-        return
-    if not outputs_awake():
+    if shutdown_in_progress or not outputs_awake():
         led_off_all()
         return
     led_set(color)
@@ -386,12 +407,10 @@ def led_short_flash(color: str, width_s: float = LED_FLASH_WIDTH_S) -> None:
 
 
 # ==========================================================
-# Estado y mensajes
+# Estado y fotos
 # ==========================================================
 def default_system_status_line() -> str:
-    if startup_fault_latched or system_error_latched:
-        return "Sistema: Error"
-    return "Sistema: OK"
+    return "Sistema: Error" if system_error_latched else "Sistema: OK"
 
 
 def effective_status_line() -> str:
@@ -414,65 +433,20 @@ def set_status(
     status_until_monotonic = (
         time.monotonic() + max(0.0, transient_s) if transient_s is not None else 0.0
     )
-
     if error_state is True:
         system_error_latched = True
     elif error_state is False:
         system_error_latched = False
 
     if notify_web:
-        push_msg(status_text)
-
+        push_msg(status_text, level="error" if error_state else "info")
     if wake_outputs:
         touch_user_activity()
     else:
         update_display(force=False)
 
 
-def latch_startup_fault(reason: str) -> None:
-    global startup_fault_latched, startup_fault_reason
-    startup_fault_latched = True
-    startup_fault_reason = reason
-    set_status(
-        f"FALLO: {reason}",
-        notify_web=True,
-        wake_outputs=True,
-        transient_s=3.0,
-        error_state=True,
-    )
-    led_set("red")
-
-
-# ==========================================================
-# Camara, fotos y vista previa JPG
-# ==========================================================
-def detect_camera() -> tuple[bool, str]:
-    global camera_available
-    if SIMULATION_MODE:
-        camera_available = True
-        return True, "Camara simulada OK (Modo PC)"
-
-    try:
-        proc = safe_run(["gphoto2", "--auto-detect"], timeout=20)
-        text = (proc.stdout or "") + "\n" + (proc.stderr or "")
-        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-        found = any(
-            ("usb:" in ln.lower()) or ("ptp" in ln.lower()) or ("canon" in ln.lower())
-            for ln in lines
-        )
-        camera_available = found and proc.returncode == 0
-        return (True, "Camara OK") if camera_available else (False, "Camara no detectada")
-    except Exception as exc:
-        camera_available = False
-        return False, f"Camara no detectada: {exc}"
-
-
-def is_daytime() -> bool:
-    return solar_schedule.is_daytime()
-
-
 def get_latest_photo() -> Optional[str]:
-    """Devuelve solo imagenes renderizables por el navegador (.jpg/.jpeg/.png)."""
     if not PHOTO_FOLDER.exists():
         return None
     try:
@@ -483,180 +457,46 @@ def get_latest_photo() -> Optional[str]:
         ]
         if not candidates:
             return None
-        latest = max(candidates, key=lambda p: p.stat().st_mtime)
-        return latest.name
+        return max(candidates, key=lambda p: p.stat().st_mtime).name
     except Exception:
         return None
 
 
-def extract_cr2_preview(cr2_path: Path) -> Optional[Path]:
-    """Extrae la miniatura JPG embebida del archivo RAW .cr2 sin alterar el original."""
-    jpg_path = cr2_path.with_suffix(".jpg")
-    try:
-        if shutil.which("exiftool"):
-            proc = subprocess.run(
-                ["exiftool", "-b", "-PreviewImage", str(cr2_path)],
-                capture_output=True,
-                timeout=15,
-            )
-            if proc.returncode == 0 and proc.stdout:
-                jpg_path.write_bytes(proc.stdout)
-                return jpg_path
-
-        if shutil.which("dcraw"):
-            proc = safe_run(["dcraw", "-e", str(cr2_path)], timeout=15)
-            thumb = cr2_path.with_suffix(".thumb.jpg")
-            if proc.returncode == 0 and thumb.exists():
-                thumb.replace(jpg_path)
-                return jpg_path
-    except Exception:
-        pass
-    return None
-
-
-def generate_simulated_sky_photo(stamp_utc: str, exp_s: int, solar_info: dict) -> Path:
-    """Genera una foto simulada ojo de pez del cielo nocturno para pruebas en PC."""
-    PHOTO_FOLDER.mkdir(parents=True, exist_ok=True)
-    jpg_path = PHOTO_FOLDER / f"{stamp_utc}_SIM.jpg"
-
-    w, h = 640, 480
-    cx, cy, radius = w // 2, h // 2, 205
-    img = Image.new("RGB", (w, h), (5, 7, 12))
-    draw = ImageDraw.Draw(img)
-
-    # Domo celeste (mas claro si hay sol, mas oscuro si es noche astronomica)
-    elev = float(solar_info["sun_elevation_deg"])
-    sky_r = 25 if elev > -6 else (12 if elev > -18 else 6)
-    sky_g = 45 if elev > -6 else (18 if elev > -18 else 10)
-    sky_b = 90 if elev > -6 else (38 if elev > -18 else 22)
-
-    draw.ellipse(
-        (cx - radius, cy - radius, cx + radius, cy + radius),
-        fill=(sky_r, sky_g, sky_b),
-        outline=(90, 120, 160),
-        width=2,
-    )
-
-    # Estrellas simuladas dentro del circulo ojo de pez
-    rng = random.Random(stamp_utc)
-    star_count = min(400, 90 + exp_s * 12)
-    for _ in range(star_count):
-        rx = rng.randint(cx - radius + 8, cx + radius - 8)
-        ry = rng.randint(cy - radius + 8, cy + radius - 8)
-        if (rx - cx) ** 2 + (ry - cy) ** 2 <= (radius - 6) ** 2:
-            b = rng.randint(140, 255)
-            size = 1 if rng.random() > 0.12 else 2
-            draw.ellipse((rx, ry, rx + size, ry + size), fill=(b, b, min(255, b + 15)))
-
-    # Reticula cardinal simple
-    font = get_font()
-    draw.text((cx - 4, cy - radius + 6), "N", fill=(180, 220, 255), font=font)
-    draw.text((cx - 4, cy + radius - 18), "S", fill=(180, 220, 255), font=font)
-    draw.text((cx - radius + 8, cy - 6), "E", fill=(180, 220, 255), font=font)
-    draw.text((cx + radius - 16, cy - 6), "O", fill=(180, 220, 255), font=font)
-
-    # Telemetria impresa en esquina
-    draw.text((12, 10), f"SQC SIMULACION | {solar_info['site_name']}", fill=(140, 255, 160), font=font)
-    draw.text((12, 26), f"UTC: {stamp_utc} | Exp: {exp_s}s", fill=(220, 230, 240), font=font)
-    draw.text(
-        (12, h - 22),
-        f"Sol: {solar_info['sun_elevation_deg']} deg ({solar_info['phase']})",
-        fill=(255, 220, 130),
-        font=font,
-    )
-
-    img.save(jpg_path, "JPEG", quality=88)
-    return jpg_path
-
-
 def take_photo(*, source: str = "manual", wake_outputs: bool = True) -> tuple[bool, str, Optional[str]]:
-    global photo_count, camera_available
+    global photo_count
 
     solar_info = solar_schedule.get_status()
     if night_only and not solar_info["capture_allowed"]:
         msg = (
-            f"Foto bloqueada (Solo Noche): Sol a {solar_info['sun_elevation_deg']}° "
+            f"Foto bloqueada ({source} | Solo Noche): Sol a {solar_info['sun_elevation_deg']}° "
             f"({solar_info['phase']}), umbral {solar_info['threshold_deg']}°"
         )
-        set_status("Bloq. luz solar", notify_web=True, wake_outputs=wake_outputs, transient_s=3.0)
+        set_status("Bloq. luz solar", notify_web=False, wake_outputs=wake_outputs, transient_s=3.0)
+        push_msg(msg, level="warning")
         return False, msg, None
 
-    if not PHOTO_LOCK.acquire(blocking=False):
-        msg = "Foto no ejecutada: captura en curso"
-        set_status("Foto ocupada", notify_web=True, wake_outputs=wake_outputs, transient_s=3.0)
-        return False, msg, None
+    set_status("Tomando foto...", notify_web=True, wake_outputs=wake_outputs, transient_s=4.0)
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H-%M-%S_UTC")
 
-    try:
-        PHOTO_FOLDER.mkdir(parents=True, exist_ok=True)
-        set_status("Tomando foto...", notify_web=True, wake_outputs=wake_outputs, transient_s=3.0)
+    ok, msg, preview_name = camera_ctrl.capture(
+        stamp_utc=stamp,
+        bulb_exposure_s=exposure_s,
+        solar_info=solar_info,
+        source=source,
+    )
+    if ok:
+        photo_count += 1
+        set_status("Foto tomada", notify_web=False, wake_outputs=wake_outputs, transient_s=3.0, error_state=False)
+        push_msg(msg)
+        return True, msg, preview_name
 
-        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H-%M-%S_UTC")
-        exp = max(1, int(exposure_s))
-
-        if SIMULATION_MODE:
-            time.sleep(min(1.5, max(0.3, exp * 0.15)))
-            jpg_path = generate_simulated_sky_photo(stamp, exp, solar_info)
-            photo_count += 1
-            camera_available = True
-            msg = f"Foto SIM OK ({source}): {jpg_path.name} | exp={exp}s"
-            set_status("Foto tomada", notify_web=True, wake_outputs=wake_outputs, transient_s=3.0, error_state=False)
-            return True, msg, jpg_path.name
-
-        # Hardware real: liberar procesos residuales de gphoto2
-        try:
-            subprocess.run(
-                ["pkill", "-f", "gphoto2"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=5,
-            )
-        except Exception:
-            pass
-        time.sleep(0.5)
-
-        cr2_path = PHOTO_FOLDER / f"{stamp}.cr2"
-
-        # Disparo BULB en una sola sesion USB/PTP continua (mas estable en Canon)
-        cmd = [
-            "gphoto2",
-            "--set-config",
-            "eosremoterelease=Immediate",
-            f"--wait-event={exp}s",
-            "--set-config",
-            "eosremoterelease=Release Full",
-            "--wait-event-and-download=15s",
-            f"--filename={cr2_path}",
-            "--force-overwrite",
-        ]
-        proc = safe_run(cmd, timeout=exp + 45)
-        file_ok = cr2_path.exists() and cr2_path.stat().st_size > 0
-
-        if proc.returncode == 0 and file_ok:
-            preview = extract_cr2_preview(cr2_path)
-            photo_count += 1
-            camera_available = True
-            preview_note = f" + preview {preview.name}" if preview else " (sin preview JPG)"
-            msg = f"Foto OK ({source}): {cr2_path.name}{preview_note}"
-            set_status("Foto tomada", notify_web=True, wake_outputs=wake_outputs, transient_s=3.0, error_state=False)
-            return True, msg, preview.name if preview else cr2_path.name
-
-        detail = (proc.stderr or proc.stdout or "sin detalle").strip()
-        msg = f"No se pudo tomar la foto: {detail}"
-        set_status("Foto fallida", notify_web=True, wake_outputs=wake_outputs, transient_s=3.0, error_state=True)
-        camera_available = False
-        return False, msg, None
-
-    except Exception as exc:
-        msg = f"No se pudo tomar la foto: {exc}"
-        set_status("Foto fallida", notify_web=True, wake_outputs=wake_outputs, transient_s=3.0, error_state=True)
-        camera_available = False
-        return False, msg, None
-    finally:
-        PHOTO_LOCK.release()
+    set_status("Foto fallida", notify_web=False, wake_outputs=wake_outputs, transient_s=3.0, error_state=True)
+    push_msg(msg, level="error")
+    return False, msg, None
 
 
 # ==========================================================
-# Red offline (Wi-Fi, AP, Ethernet) y AccessPopup
+# Red offline (Wi-Fi, AP, Ethernet) y energia
 # ==========================================================
 def _get_linux_iface_ipv4(iface: str) -> str:
     try:
@@ -687,18 +527,14 @@ def check_network() -> tuple[str, str, str]:
     except Exception:
         ssid_now = ""
 
-    if ssid_now and wlan_ip:
-        return ssid_now, wlan_ip, "WIFI"
-
-    if wlan_ip.startswith("192.168.50."):
-        return "NewLabSens-AP", wlan_ip, "AP"
-
     if eth_ip:
         return "Ethernet", eth_ip, "ETH"
-
+    if ssid_now and wlan_ip:
+        return ssid_now, wlan_ip, "WIFI"
+    if wlan_ip.startswith("192.168.50.") or wlan_ip.startswith("10.42."):
+        return "SQC-AP", wlan_ip, "AP"
     if wlan_ip:
         return ssid_now or "WLAN", wlan_ip, "WIFI"
-
     return "-", "-", "OFF"
 
 
@@ -714,93 +550,42 @@ def apply_runtime_settings(
     exposure_time: Optional[object] = None,
     night_mode: Optional[object] = None,
 ) -> dict[str, bool]:
-    global interval_ms, exposure_s, night_only, next_auto_shot_ms
+    global interval_s, exposure_s, night_only, next_auto_shot_mono
 
-    changed = {
-        "interval_changed": False,
-        "exposure_changed": False,
-        "night_changed": False,
-    }
+    changed = {"interval_changed": False, "exposure_changed": False, "night_changed": False}
 
     if exposure_time is not None:
         try:
-            new_exposure = max(1, int(exposure_time))
-            if new_exposure != exposure_s:
-                exposure_s = new_exposure
+            new_exp = max(1, int(exposure_time))
+            if new_exp != exposure_s:
+                exposure_s = new_exp
                 changed["exposure_changed"] = True
         except Exception:
             pass
 
     if tiempo_min is not None:
         try:
-            new_interval_ms = max(1, int(tiempo_min)) * 60 * 1000
-            if new_interval_ms != interval_ms:
-                interval_ms = new_interval_ms
+            new_interval_s = max(1, int(tiempo_min)) * 60
+            if new_interval_s != interval_s:
+                interval_s = new_interval_s
                 changed["interval_changed"] = True
-                if auto:
-                    next_auto_shot_ms = now_ms() + interval_ms
+                with AUTO_LOCK:
+                    if auto:
+                        next_auto_shot_mono = time.monotonic() + interval_s
         except Exception:
             pass
 
     if night_mode is not None:
-        try:
-            new_night_only = bool(night_mode)
-            if new_night_only != night_only:
-                night_only = new_night_only
-                changed["night_changed"] = True
-        except Exception:
-            pass
+        new_night = bool(night_mode)
+        if new_night != night_only:
+            night_only = new_night
+            changed["night_changed"] = True
 
     return changed
 
 
-def run_accesspopup(args: list[str]) -> tuple[bool, str]:
-    if SIMULATION_MODE:
-        return True, "SIMULACION: AccessPopup OK"
-    candidates = []
-    if ACCESSPOPUP_LOCAL_BIN.exists():
-        candidates.append(["sudo", "-n", str(ACCESSPOPUP_LOCAL_BIN)] + args)
-    candidates.append(["sudo", "-n", ACCESSPOPUP_SYSTEM_BIN] + args)
-
-    last_error = "accesspopup no disponible"
-    for cmd in candidates:
-        try:
-            proc = safe_run(cmd, timeout=40)
-            if proc.returncode == 0:
-                return True, (proc.stdout or proc.stderr or "OK").strip()
-            last_error = (proc.stderr or proc.stdout or f"codigo {proc.returncode}").strip()
-        except Exception as exc:
-            last_error = str(exc)
-    return False, last_error
-
-
-def toggle_ap_wifi() -> tuple[bool, str]:
-    set_status("Conmutando red...", notify_web=True, wake_outputs=True, transient_s=3.0)
-    refresh_network_state()
-    if network_mode == "AP":
-        ok, detail = run_accesspopup([])
-        action_name = "AP -> WIFI"
-    else:
-        ok, detail = run_accesspopup(["-a"])
-        action_name = "WIFI -> AP"
-
-    if ok:
-        time.sleep(1 if SIMULATION_MODE else 5)
-        refresh_network_state()
-        set_status(action_name, notify_web=True, wake_outputs=True, transient_s=3.0, error_state=False)
-        return True, action_name
-
-    msg = f"No se pudo conmutar red: {detail}"
-    set_status("Error AccessPopup", notify_web=True, wake_outputs=True, transient_s=3.0, error_state=True)
-    return False, msg
-
-
-# ==========================================================
-# Acciones de energia del sistema
-# ==========================================================
 def system_power_action(action: str) -> None:
     global shutdown_in_progress
-
     if shutdown_in_progress:
         return
 
@@ -811,25 +596,14 @@ def system_power_action(action: str) -> None:
 
     shutdown_in_progress = True
     if action == "reboot":
-        web_msg, display_msg, cmd, fallback = (
-            "Reiniciando sistema...",
-            "REINICIANDO ...",
-            SUDO_REBOOT_CMD,
-            "Error reboot",
-        )
+        web_msg, display_msg, cmd = "Reiniciando sistema...", "REINICIANDO ...", SUDO_REBOOT_CMD
     elif action == "shutdown":
-        web_msg, display_msg, cmd, fallback = (
-            "Apagando sistema...",
-            "APAGANDO ...",
-            SUDO_SHUTDOWN_CMD,
-            "Error apagado",
-        )
+        web_msg, display_msg, cmd = "Apagando sistema...", "APAGANDO ...", SUDO_SHUTDOWN_CMD
     else:
         shutdown_in_progress = False
         return
 
     push_msg(web_msg)
-    set_status(display_msg, notify_web=False, wake_outputs=True, transient_s=3.0)
     draw_big_message(display_msg)
     time.sleep(2)
     shutdown_display()
@@ -838,16 +612,15 @@ def system_power_action(action: str) -> None:
     try:
         proc = safe_run(cmd, timeout=20)
         if proc.returncode != 0:
-            raise RuntimeError((proc.stderr or proc.stdout or f"codigo {proc.returncode}").strip())
+            raise RuntimeError((proc.stderr or proc.stdout or f"rc={proc.returncode}").strip())
     except Exception as exc:
         shutdown_in_progress = False
-        set_status(fallback, notify_web=True, wake_outputs=True, transient_s=3.0, error_state=True)
-        push_msg(f"No se pudo ejecutar {action}: {exc}")
+        push_msg(f"No se pudo ejecutar {action}: {exc}", level="error")
         led_set("red")
 
 
 # ==========================================================
-# Tareas en segundo plano (boton, LED, supervisor)
+# Tareas en segundo plano (boton, LED, supervisor automatico)
 # ==========================================================
 def button_task() -> None:
     if SIMULATION_MODE or not HAS_GPIO:
@@ -861,56 +634,40 @@ def button_task() -> None:
         try:
             state = GPIO.input(BUTTON_PIN)
             now = time.monotonic()
-
             if last_state == GPIO.HIGH and state == GPIO.LOW:
                 press_start = now
                 reboot_sent = False
                 touch_user_activity()
-
             if state == GPIO.LOW and press_start is not None:
                 if (now - press_start) >= BUTTON_LONGPRESS_REBOOT_S and not reboot_sent:
                     reboot_sent = True
                     click_times.clear()
                     threading.Thread(target=system_power_action, args=("reboot",), daemon=True).start()
-
             if last_state == GPIO.LOW and state == GPIO.HIGH and press_start is not None:
                 held = now - press_start
                 press_start = None
-                if not reboot_sent:
-                    if held >= BUTTON_LONGPRESS_AP_S:
+                if not reboot_sent and held >= BUTTON_DEBOUNCE_S and held < BUTTON_LONGPRESS_AP_S:
+                    click_times.append(now)
+                    while click_times and (now - click_times[0]) > TRIPLE_PRESS_WINDOW_S:
+                        click_times.popleft()
+                    if len(click_times) == 3:
                         click_times.clear()
-                        threading.Thread(target=toggle_ap_wifi, daemon=True).start()
-                    elif held >= BUTTON_DEBOUNCE_S:
-                        click_times.append(now)
-                        while click_times and (now - click_times[0]) > TRIPLE_PRESS_WINDOW_S:
-                            click_times.popleft()
-                        if len(click_times) == 3:
-                            click_times.clear()
-                            threading.Thread(
-                                target=take_photo,
-                                kwargs={"source": "button", "wake_outputs": True},
-                                daemon=True,
-                            ).start()
-
+                        threading.Thread(
+                            target=take_photo,
+                            kwargs={"source": "button", "wake_outputs": True},
+                            daemon=True,
+                        ).start()
             last_state = state
             time.sleep(0.02)
         except Exception as exc:
-            push_msg(f"Error boton: {exc}")
+            push_msg(f"Error boton: {exc}", level="error")
             time.sleep(0.2)
 
 
 def heartbeat_led_task() -> None:
     global last_led_flash
     while True:
-        if shutdown_in_progress:
-            led_off_all()
-            time.sleep(0.2)
-            continue
-        if startup_fault_latched:
-            led_set("red")
-            time.sleep(0.2)
-            continue
-        if not startup_ready or not outputs_awake():
+        if shutdown_in_progress or not startup_ready or not outputs_awake():
             led_off_all()
             time.sleep(0.2)
             continue
@@ -929,29 +686,22 @@ def heartbeat_led_task() -> None:
 
 
 def supervisor_task() -> None:
-    global startup_ready, next_auto_shot_ms
+    global startup_ready, next_auto_shot_mono
 
     mode_banner = "MODO SIMULACION (PC)" if SIMULATION_MODE else "MODO RASPBERRY PI"
-    push_msg(f"Iniciando SQC en {mode_banner}")
+    push_msg(f"Iniciando SQC en {mode_banner} | Log: {LOG_FILE}")
 
     ok_display, msg_display = init_display()
     push_msg(msg_display)
     if ok_display:
         draw_center_message("Iniciando SQC...", msg_display, "")
 
-    ok_camera, msg_camera = detect_camera()
-    push_msg(msg_camera)
+    ok_cam, msg_cam, _ = camera_ctrl.refresh_state()
+    push_msg(msg_cam, level="info" if ok_cam else "warning")
     refresh_network_state()
 
-    if not ok_display:
-        latch_startup_fault("display")
-    else:
-        set_status("Sistema listo", notify_web=True, wake_outputs=True, transient_s=3.0, error_state=False)
-        if not ok_camera:
-            push_msg("Aviso: sistema iniciado sin camara")
-
+    set_status("Sistema listo", notify_web=True, wake_outputs=True, transient_s=3.0, error_state=False)
     startup_ready = True
-    next_auto_shot_ms = now_ms() + interval_ms
     update_display(force=True)
 
     last_net_check = 0.0
@@ -968,17 +718,24 @@ def supervisor_task() -> None:
                 last_display_refresh = now
                 update_display(force=False)
 
-            if auto and not shutdown_in_progress and interval_ms > 0 and now_ms() >= next_auto_shot_ms:
-                next_auto_shot_ms = now_ms() + interval_ms
+            should_shoot = False
+            with AUTO_LOCK:
+                if auto and not shutdown_in_progress and next_auto_shot_mono is not None:
+                    if now >= next_auto_shot_mono:
+                        next_auto_shot_mono = now + interval_s
+                        should_shoot = True
+
+            if should_shoot:
+                push_msg(f"Auto: ejecutando captura programada (proxima en {interval_s // 60} min)")
                 threading.Thread(
                     target=take_photo,
                     kwargs={"source": "auto", "wake_outputs": False},
                     daemon=True,
                 ).start()
 
-            time.sleep(0.1)
+            time.sleep(0.15)
         except Exception as exc:
-            push_msg(f"Supervisor error: {exc}")
+            push_msg(f"Supervisor error: {exc}", level="error")
             time.sleep(1.0)
 
 
@@ -1001,28 +758,70 @@ def latest_photo():
     return jsonify({"photo_name": get_latest_photo()})
 
 
+@app.route("/api/logs")
+def api_logs():
+    return jsonify({"lines": read_recent_logs(40), "log_file": str(LOG_FILE.relative_to(BASE_DIR))})
+
+
 @app.route("/api/status")
 def api_status():
+    with AUTO_LOCK:
+        is_auto = auto
+        rem_s = (
+            max(0, int(round(next_auto_shot_mono - time.monotonic())))
+            if (auto and next_auto_shot_mono is not None)
+            else None
+        )
+
+    cam_state = camera_ctrl.get_cached_state()
     return jsonify(
         {
             "simulation": SIMULATION_MODE,
             "network_mode": network_mode,
             "ssid": ssid,
             "ip_addr": ip_addr,
-            "auto": auto,
-            "interval_min": interval_ms // 60000,
+            "auto": is_auto,
+            "interval_min": interval_s // 60,
+            "next_auto_in_s": rem_s,
             "exposure_s": exposure_s,
             "night_only": night_only,
             "photo_count": photo_count,
-            "camera_available": camera_available,
+            "camera_available": cam_state["connected"],
+            "camera": cam_state,
             "status_line": effective_status_line(),
-            "led_color": current_led_color,
             "oled_awake": oled_is_on,
             "oled_lines": oled_lines,
             "latest_photo": get_latest_photo(),
             "solar": solar_schedule.get_status(),
         }
     )
+
+
+@app.route("/api/camera/refresh", methods=["POST"])
+def api_camera_refresh():
+    touch_user_activity()
+    ok, msg, state = camera_ctrl.refresh_state()
+    push_msg(msg, level="info" if ok else "warning")
+    return jsonify({"ok": ok, "message": msg, "camera": state}), 200
+
+
+@app.route("/api/camera/settings", methods=["POST"])
+def api_camera_settings():
+    data = request.get_json(silent=True) or {}
+    touch_user_activity()
+    ok, msg, state = camera_ctrl.set_settings(data)
+    push_msg(msg, level="info" if ok else "warning")
+    return jsonify({"ok": ok, "message": msg, "camera": state}), 200
+
+
+@app.route("/api/camera/sim_dial", methods=["POST"])
+def api_camera_sim_dial():
+    if not SIMULATION_MODE:
+        return jsonify({"ok": False, "message": "Disponible solo en modo simulacion PC"}), 400
+    state = camera_ctrl.toggle_sim_dial()
+    msg = f"SIMULACION: dial girado a {state['dial_mode']}"
+    push_msg(msg)
+    return jsonify({"ok": True, "message": msg, "camera": state}), 200
 
 
 @app.route("/send_message", methods=["POST"])
@@ -1032,7 +831,8 @@ def send_message():
     if incoming:
         push_msg(str(incoming))
         return jsonify({"ok": True}), 200
-    return jsonify({"message": pop_msg()}), 200
+    msgs = pop_all_msgs()
+    return jsonify({"messages": msgs, "message": "\n".join(msgs)}), 200
 
 
 @app.route("/settings", methods=["POST"])
@@ -1044,14 +844,13 @@ def update_settings():
         exposure_time=data.get("exposureTime"),
         night_mode=data.get("nightMode"),
     )
-
     parts = []
     if changed["night_changed"]:
         parts.append(f"Solo noche={'ON' if night_only else 'OFF'}")
     if changed["exposure_changed"]:
-        parts.append(f"Exp={exposure_s}s")
+        parts.append(f"Exp Bulb={exposure_s}s")
     if changed["interval_changed"]:
-        parts.append(f"Auto={interval_ms // 60000} min")
+        parts.append(f"Intervalo Auto={interval_s // 60} min")
 
     msg = " | ".join(parts) if parts else "Configuracion sin cambios"
     set_status(msg, notify_web=True, wake_outputs=True, transient_s=3.0, error_state=False)
@@ -1061,20 +860,21 @@ def update_settings():
             "ok": True,
             "nightOnly": night_only,
             "exposureTime": exposure_s,
-            "intervalMin": interval_ms // 60000,
+            "intervalMin": interval_s // 60,
         }
     ), 200
 
 
 @app.route("/action", methods=["POST"])
 def action():
-    global auto, interval_ms, next_auto_shot_ms
+    global auto, interval_s, next_auto_shot_mono
 
     data = request.get_json(silent=True) or {}
     button = data.get("button")
     tiempo_min = data.get("time")
     exposure_time = data.get("exposureTime")
     night_mode = data.get("nightMode")
+    shoot_now = bool(data.get("shootNow", True))
 
     touch_user_activity()
     apply_runtime_settings(
@@ -1088,19 +888,24 @@ def action():
         return jsonify({"message": msg, "ok": ok, "photo_name": photo_name}), 200
 
     if button == "Button 2":
-        auto = True
-        try:
-            interval_ms = max(1, int(tiempo_min)) * 60 * 1000
-        except Exception:
-            interval_ms = 5 * 60 * 1000
-        next_auto_shot_ms = now_ms() + interval_ms
-        msg = f"Auto ON | cada {interval_ms // 60000} min | exp {exposure_s}s | solo noche={night_only}"
-        set_status("Modo automatico", notify_web=True, wake_outputs=True, transient_s=3.0, error_state=False)
+        with AUTO_LOCK:
+            auto = True
+            try:
+                interval_s = max(1, int(tiempo_min)) * 60
+            except Exception:
+                interval_s = 5 * 60
+            next_auto_shot_mono = time.monotonic() if shoot_now else (time.monotonic() + interval_s)
+        cam_mode = camera_ctrl.get_cached_state()["dial_mode"]
+        first_note = "1ra foto inmediata" if shoot_now else f"1ra foto en {interval_s // 60} min"
+        msg = f"Auto ON ({cam_mode}) | cada {interval_s // 60} min | {first_note} | solo noche={night_only}"
+        set_status("Modo automatico", notify_web=False, wake_outputs=True, transient_s=3.0, error_state=False)
         push_msg(msg)
         return jsonify({"message": msg, "ok": True}), 200
 
     if button == "Button 3":
-        auto = False
+        with AUTO_LOCK:
+            auto = False
+            next_auto_shot_mono = None
         msg = "Auto OFF (modo manual)"
         set_status("Modo manual", notify_web=True, wake_outputs=True, transient_s=3.0, error_state=False)
         return jsonify({"message": msg, "ok": True}), 200
@@ -1116,9 +921,6 @@ def action():
     return jsonify({"message": "Accion desconocida", "ok": False}), 200
 
 
-# ==========================================================
-# Main
-# ==========================================================
 if __name__ == "__main__":
     try:
         init_gpio()
@@ -1128,6 +930,7 @@ if __name__ == "__main__":
 
         print("=" * 60)
         print(f"SQC LabSens iniciado | Modo: {'SIMULACION PC' if SIMULATION_MODE else 'RASPBERRY PI'}")
+        print(f"Bitacora persistente: {LOG_FILE}")
         print("Abre en tu navegador: http://127.0.0.1:5001")
         print("=" * 60)
         app.run(host="0.0.0.0", port=5001, debug=False, use_reloader=False)

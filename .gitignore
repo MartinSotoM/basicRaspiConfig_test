@@ -11,3 +11,6 @@ config/sites.json
 config/campaign.json
 
 certs/
+
+config/runtime_state.json
+config/downloads_log.json

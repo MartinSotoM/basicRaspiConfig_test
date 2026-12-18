@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Galería y Descargas - SQC LabSens</title>
+    <style>
+        :root {
+            --bg: #0b101b;
+            --card: #151e2d;
+            --surface: #0e1522;
+            --text: #e8eef7;
+            --muted: #94a3b8;
+            --primary: #2563eb;
+            --danger: #dc2626;
+            --ok: #16a34a;
+            --warn: #d97706;
+            --astro: #4f46e5;
+            --border: #263349;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 10px;
+        }
+        .container {
+            width: 100%;
+            max-width: 780px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+        h1 { margin: 0; font-size: 1.25rem; }
+        h2 { margin: 0 0 10px 0; font-size: 0.95rem; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+        a.btn-link, button {
+            padding: 9px 12px;
+            border: none;
+            border-radius: 9px;
+            font-size: 0.84rem;
+            font-weight: 700;
+            cursor: pointer;
+            color: #fff;
+            background: #334155;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            touch-action: manipulation;
+        }
+        a.btn-link.primary, button.primary { background: var(--primary); }
+        a.btn-link.ok, button.ok { background: var(--ok); }
+        button.danger { background: var(--danger); }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 14px;
+        }
+        .badge {
+            display: inline-block;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            background: var(--astro);
+            color: #fff;
+        }
+        .badge.ok { background: var(--ok); }
+        .badge.warn { background: var(--warn); }
+        .badge.danger { background: var(--danger); }
+        .label { color: var(--muted); font-size: 0.78rem; }
+        .bar-track {
+            width: 100%;
+            height: 10px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.2);
+            overflow: hidden;
+            margin: 8px 0;
+        }
+        .bar-fill { height: 100%; background: var(--ok); border-radius: 999px; }
+        .bar-fill.warn { background: var(--warn); }
+        .bar-fill.critical, .bar-fill.full { background: var(--danger); }
+        .alert-box {
+            padding: 10px 12px;
+            border-radius: 10px;
+            font-size: 0.84rem;
+            margin-top: 8px;
+            background: rgba(217, 119, 6, 0.16);
+            border: 1px solid var(--warn);
+        }
+        .alert-box.danger {
+            background: rgba(220, 38, 38, 0.18);
+            border-color: var(--danger);
+        }
+        .campaign-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .camp-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .camp-card.active-camp { border-color: var(--ok); }
+        .camp-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .camp-title {
+            font-weight: 800;
+            font-size: 0.95rem;
+            word-break: break-all;
+        }
+        .camp-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 0.8rem;
+            color: var(--muted);
+        }
+        .camp-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .purge-panel {
+            padding: 10px;
+            border-radius: 9px;
+            background: rgba(220, 38, 38, 0.12);
+            border: 1px solid rgba(220, 38, 38, 0.55);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 0.82rem;
+        }
+        .purge-panel label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+        }
+        .photo-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+            gap: 10px;
+            margin-top: 6px;
+        }
+        .photo-tile {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .photo-tile img {
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            object-fit: cover;
+            border-radius: 6px;
+            background: #000;
+        }
+        .photo-name {
+            font-size: 0.72rem;
+            color: var(--muted);
+            word-break: break-all;
+        }
+        .photo-links {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .photo-links a {
+            padding: 5px 8px;
+            font-size: 0.72rem;
+        }
+        .hidden { display: none !important; }
+        .footer {
+            text-align: center;
+            color: var(--muted);
+            font-size: 0.78rem;
+            padding: 6px 0 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>📁 Galería y Extracción SQC</h1>
+                <span class="label">Descarga de campañas RAW/JPG y borrado seguro del SSD</span>
+            </div>
+            <div style="display:flex;gap:6px;">
+                <a class="btn-link primary" href="/">← Control</a>
+                <button onclick="loadGallery()">🔄</button>
+            </div>
+        </div>
+
+        <!-- Estado SSD -->
+        <div class="card">
+            <h2>
+                <span>💾 Almacenamiento del SSD</span>
+                <span id="ssdPercent" class="label">--%</span>
+            </h2>
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:0.9rem;">
+                <strong id="ssdSummary">Cargando...</strong>
+                <span id="ssdRemaining" class="label">~-- fotos RAW disponibles</span>
+            </div>
+            <div class="bar-track">
+                <div id="ssdBar" class="bar-fill" style="width:0%;"></div>
+            </div>
+            <div id="ssdAlert" class="alert-box danger hidden"></div>
+            <div id="weeklyAlert" class="alert-box hidden"></div>
+        </div>
+
+        <!-- Carpetas de campanas -->
+        <div class="card">
+            <h2>
+                <span>📂 Campañas almacenadas en fotos/</span>
+                <span id="campCount" class="label">0 carpetas</span>
+            </h2>
+            <div id="campaignList" class="campaign-list">
+                <div class="label">Cargando campañas...</div>
+            </div>
+        </div>
+
+        <div class="footer">
+            LabSens PUCV • Proyecto Blubo • SQC Cámara
+        </div>
+    </div>
+
+    <script>
+        function formatBackupTime(iso) {
+            if (!iso) return "Sin respaldo ZIP registrado";
+            const d = new Date(iso);
+            if (isNaN(d.getTime())) return iso;
+            return "Respaldado el " + d.toLocaleString([], { dateStyle: "short", timeStyle: "short" });
+        }
+
+        function loadGallery() {
+            fetch("/api/gallery/campaigns")
+            .then(r => r.json())
+            .then(data => {
+                renderStorage(data.storage, data.weekly_due_count || 0);
+                renderCampaigns(data.campaigns || []);
+            })
+            .catch(() => {
+                document.getElementById("campaignList").textContent = "Error cargando campañas.";
+            });
+        }
+
+        function renderStorage(st, weeklyDueCount) {
+            if (!st) return;
+            document.getElementById("ssdSummary").textContent =
+                `${st.free_gb} GB libres de ${st.total_gb} GB totales`;
+            document.getElementById("ssdPercent").textContent = `${st.used_pct}% ocupado`;
+            document.getElementById("ssdRemaining").textContent =
+                `Capacidad estimada: ~${st.est_photos_left} fotos RAW`;
+
+            const bar = document.getElementById("ssdBar");
+            bar.style.width = Math.min(100, Math.max(2, st.used_pct || 0)) + "%";
+            bar.className = "bar-fill " + (st.level !== "ok" ? st.level : "");
+
+            const ssdAlert = document.getElementById("ssdAlert");
+            if (st.alert_msg) {
+                ssdAlert.textContent = "⚠️ " + st.alert_msg;
+                ssdAlert.className = "alert-box " + (st.level === "warn" ? "" : "danger");
+            } else {
+                ssdAlert.classList.add("hidden");
+            }
+
+            const weeklyEl = document.getElementById("weeklyAlert");
+            if (weeklyDueCount > 0) {
+                weeklyEl.textContent =
+                    `📅 Extracción semanal recomendada: tienes ${weeklyDueCount} carpeta(s) con 7 días o más. ` +
+                    `Descarga el ZIP completo y luego usa Borrado Seguro para renovar espacio.`;
+                weeklyEl.classList.remove("hidden");
+            } else {
+                weeklyEl.classList.add("hidden");
+            }
+        }
+
+        function renderCampaigns(list) {
+            const box = document.getElementById("campaignList");
+            document.getElementById("campCount").textContent = `${list.length} carpeta(s)`;
+            box.innerHTML = "";
+
+            if (!list.length) {
+                const p = document.createElement("div");
+                p.className = "label";
+                p.textContent = "Todavía no hay carpetas de campañas en fotos/.";
+                box.appendChild(p);
+                return;
+            }
+
+            list.forEach(c => {
+                const card = document.createElement("div");
+                card.className = "camp-card" + (c.is_active ? " active-camp" : "");
+
+                // Encabezado
+                const head = document.createElement("div");
+                head.className = "camp-head";
+                const title = document.createElement("div");
+                title.className = "camp-title";
+                title.textContent = c.folder_name;
+
+                const badges = document.createElement("div");
+                badges.style.display = "flex";
+                badges.style.gap = "5px";
+                badges.style.flexWrap = "wrap";
+
+                if (c.is_active) {
+                    const b = document.createElement("span");
+                    b.className = "badge ok";
+                    b.textContent = "ACTIVA";
+                    badges.appendChild(b);
+                }
+                if (c.weekly_due) {
+                    const b = document.createElement("span");
+                    b.className = "badge warn";
+                    b.textContent = "EXTRACCION SEMANAL";
+                    badges.appendChild(b);
+                }
+                if (c.downloaded) {
+                    const b = document.createElement("span");
+                    b.className = "badge";
+                    b.textContent = "RESPALDADA";
+                    badges.appendChild(b);
+                }
+                head.appendChild(title);
+                head.appendChild(badges);
+                card.appendChild(head);
+
+                // Estadisticas
+                const stats = document.createElement("div");
+                stats.className = "camp-stats";
+                stats.textContent =
+                    `📸 ${c.raw_count} RAW • 🖼️ ${c.jpg_count} JPG • 💾 ${c.size_mb} MB • 🕒 ${c.updated_utc} • ${formatBackupTime(c.last_download_utc)}`;
+                card.appendChild(stats);
+
+                // Acciones
+                const actions = document.createElement("div");
+                actions.className = "camp-actions";
+
+                const viewBtn = document.createElement("button");
+                viewBtn.textContent = "👁️ Ver fotos";
+                viewBtn.onclick = () => togglePhotosGrid(c.folder_name, photosWrap, viewBtn);
+                actions.appendChild(viewBtn);
+
+                if (c.jpg_count > 0) {
+                    const jpgZip = document.createElement("a");
+                    jpgZip.className = "btn-link";
+                    jpgZip.href = `/api/gallery/zip/${encodeURIComponent(c.folder_name)}?mode=jpg`;
+                    jpgZip.textContent = "⬇️ ZIP Previews (JPG)";
+                    jpgZip.onclick = () => setTimeout(loadGallery, 1800);
+                    actions.appendChild(jpgZip);
+                }
+
+                if (c.file_count > 0) {
+                    const allZip = document.createElement("a");
+                    allZip.className = "btn-link primary";
+                    allZip.href = `/api/gallery/zip/${encodeURIComponent(c.folder_name)}?mode=all`;
+                    allZip.textContent = "📦 ZIP Completo (RAW+JPG)";
+                    allZip.onclick = () => setTimeout(loadGallery, 2000);
+                    actions.appendChild(allZip);
+                }
+
+                const purgeToggleBtn = document.createElement("button");
+                purgeToggleBtn.className = "danger";
+                purgeToggleBtn.textContent = "🗑️ Borrado Seguro";
+                purgeToggleBtn.onclick = () => purgePanel.classList.toggle("hidden");
+                actions.appendChild(purgeToggleBtn);
+
+                card.appendChild(actions);
+
+                // Panel de confirmacion humana para Borrado Seguro
+                const purgePanel = document.createElement("div");
+                purgePanel.className = "purge-panel hidden";
+
+                const warnLine = document.createElement("div");
+                warnLine.textContent = c.downloaded
+                    ? "✅ Respaldo ZIP registrado. Confirma debajo para liberar espacio en el SSD."
+                    : "⚠️ Aún no se registra descarga ZIP de esta carpeta. Descarga tus fotos antes de borrar.";
+                purgePanel.appendChild(warnLine);
+
+                const chkLabel = document.createElement("label");
+                const chk = document.createElement("input");
+                chk.type = "checkbox";
+                const chkSpan = document.createElement("span");
+                chkSpan.textContent = "Confirmo que ya extraje y respaldé las fotos de esta carpeta y deseo liberar espacio.";
+                chkLabel.appendChild(chk);
+                chkLabel.appendChild(chkSpan);
+                purgePanel.appendChild(chkLabel);
+
+                const confirmPurgeBtn = document.createElement("button");
+                confirmPurgeBtn.className = "danger";
+                confirmPurgeBtn.disabled = true;
+                confirmPurgeBtn.textContent = c.is_active
+                    ? "🗑️ Confirmar Borrado Seguro y rotar a carpeta nueva"
+                    : "🗑️ Confirmar Borrado Seguro y liberar espacio";
+                chk.onchange = () => { confirmPurgeBtn.disabled = !chk.checked; };
+                confirmPurgeBtn.onclick = () => executePurge(c.folder_name, confirmPurgeBtn);
+                purgePanel.appendChild(confirmPurgeBtn);
+                card.appendChild(purgePanel);
+
+                // Contenedor desplegable de miniaturas
+                const photosWrap = document.createElement("div");
+                photosWrap.className = "hidden";
+                card.appendChild(photosWrap);
+
+                box.appendChild(card);
+            });
+        }
+
+        function togglePhotosGrid(folderName, container, btn) {
+            if (!container.classList.contains("hidden")) {
+                container.classList.add("hidden");
+                btn.textContent = "👁️ Ver fotos";
+                return;
+            }
+            btn.textContent = "⏳ Cargando...";
+            fetch(`/api/gallery/campaign/${encodeURIComponent(folderName)}`)
+            .then(r => r.json())
+            .then(data => {
+                container.innerHTML = "";
+                const photos = data.photos || [];
+                if (!photos.length) {
+                    const empty = document.createElement("div");
+                    empty.className = "label";
+                    empty.textContent = "Esta carpeta no contiene fotografías aún.";
+                    container.appendChild(empty);
+                } else {
+                    const grid = document.createElement("div");
+                    grid.className = "photo-grid";
+                    photos.forEach(p => {
+                        const tile = document.createElement("div");
+                        tile.className = "photo-tile";
+
+                        if (p.preview_rel) {
+                            const img = document.createElement("img");
+                            const safeRel = p.preview_rel.split("/").map(encodeURIComponent).join("/");
+                            img.src = "/photos/" + safeRel;
+                            img.loading = "lazy";
+                            img.alt = p.stem;
+                            tile.appendChild(img);
+                        }
+
+                        const name = document.createElement("div");
+                        name.className = "photo-name";
+                        name.textContent = `${p.stem} (${p.taken_utc})`;
+                        tile.appendChild(name);
+
+                        const links = document.createElement("div");
+                        links.className = "photo-links";
+                        if (p.preview_rel) {
+                            const aJpg = document.createElement("a");
+                            aJpg.className = "btn-link";
+                            aJpg.href = "/api/gallery/download/" + p.preview_rel.split("/").map(encodeURIComponent).join("/");
+                            aJpg.textContent = `⬇️ JPG (${p.preview_mb} MB)`;
+                            links.appendChild(aJpg);
+                        }
+                        if (p.raw_rel) {
+                            const aRaw = document.createElement("a");
+                            aRaw.className = "btn-link primary";
+                            aRaw.href = "/api/gallery/download/" + p.raw_rel.split("/").map(encodeURIComponent).join("/");
+                            aRaw.textContent = `⬇️ RAW (${p.raw_mb} MB)`;
+                            links.appendChild(aRaw);
+                        }
+                        tile.appendChild(links);
+                        grid.appendChild(tile);
+                    });
+                    container.appendChild(grid);
+                }
+                container.classList.remove("hidden");
+                btn.textContent = "🙈 Ocultar fotos";
+            })
+            .catch(() => {
+                btn.textContent = "👁️ Ver fotos";
+            });
+        }
+
+        function executePurge(folderName, btn) {
+            btn.disabled = true;
+            btn.textContent = "⏳ Borrando...";
+            fetch("/api/gallery/purge", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ folder_name: folderName, confirmed: true })
+            })
+            .then(r => r.json())
+            .then(data => {
+                alert((data.ok ? "✅ " : "⚠️ ") + data.message);
+                loadGallery();
+            })
+            .catch(() => {
+                alert("⚠️ Error enviando orden de borrado seguro.");
+                loadGallery();
+            });
+        }
+
+        loadGallery();
+    </script>
+</body>
+</html>

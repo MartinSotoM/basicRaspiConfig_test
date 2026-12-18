@@ -25,7 +25,7 @@ SIM_CHOICES = {
 
 
 class CameraController:
-    """Controlador thread-safe para Canon EOS via gphoto2 (soporte hibrido M y B)."""
+    """Controlador thread-safe para Canon EOS via gphoto2 (hibrido M/B + lectura autopoweroff)."""
 
     def __init__(self, photo_folder: Path, *, simulation: bool = False) -> None:
         self.photo_folder = Path(photo_folder)
@@ -33,23 +33,27 @@ class CameraController:
         self._lock = threading.Lock()
         self._font = None
 
-        # Estado cacheado para consultas rapidas de /api/status sin bloquear el USB
         self._state: dict[str, Any] = {
             "connected": simulation,
             "model": "Canon EOS 6D Mark II (SIM)" if simulation else "No detectada",
-            "dial_mode": "BULB",  # MANUAL / BULB / OTHER / UNKNOWN
+            "dial_mode": "BULB",
             "dial_raw": "Bulb" if simulation else "-",
             "battery": "88% (SIM)" if simulation else "-",
             "iso": {"current": "1600", "choices": list(SIM_CHOICES["iso"]), "readonly": False},
             "aperture": {"current": "4", "choices": list(SIM_CHOICES["aperture"]), "readonly": False},
             "shutterspeed": {"current": "2", "choices": list(SIM_CHOICES["shutterspeed"]), "readonly": False},
             "imageformat": {"current": "RAW", "choices": list(SIM_CHOICES["imageformat"]), "readonly": False},
+            "autopoweroff_s": 480 if simulation else None,
+            "autopoweroff_label": "8 min (480 s)" if simulation else "Sin leer",
+            "autopoweroff_disabled": False if simulation else None,
+            "autopoweroff_note": (
+                "SIM: Desconexión automática activa (8 min). Prueba el botón para intentar desactivarla."
+                if simulation
+                else ""
+            ),
             "last_sync_utc": None,
         }
 
-    # ----------------------------------------------------------
-    # Utilidades internas
-    # ----------------------------------------------------------
     def _safe_run(self, cmd: list[str], timeout: int = 20) -> subprocess.CompletedProcess:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
@@ -87,6 +91,31 @@ class CameraController:
             logger.debug("Error leyendo config %s: %s", key, exc)
             return None
 
+    def _parse_seconds(self, raw_val: str) -> Optional[int]:
+        txt = str(raw_val or "").strip().lower()
+        if not txt:
+            return None
+        if txt in ("0", "off", "disable", "disabled", "none"):
+            return 0
+        m = re.search(r"(\d+)", txt)
+        if m:
+            try:
+                return int(m.group(1))
+            except Exception:
+                return None
+        return None
+
+    def _format_poweroff_label(self, secs: Optional[int]) -> str:
+        if secs is None:
+            return "No reportado"
+        if secs == 0:
+            return "Desactivado"
+        if secs >= 60 and secs % 60 == 0:
+            return f"{secs // 60} min ({secs} s)"
+        if secs >= 60:
+            return f"{round(secs / 60, 1)} min ({secs} s)"
+        return f"{secs} s"
+
     def _classify_dial(self, dial_raw: str, shutter_raw: str) -> str:
         d = (dial_raw or "").strip().lower()
         s = (shutter_raw or "").strip().lower()
@@ -119,17 +148,20 @@ class CameraController:
             "aperture": dict(self._state["aperture"]),
             "shutterspeed": dict(self._state["shutterspeed"]),
             "imageformat": dict(self._state["imageformat"]),
+            "autopoweroff_s": self._state["autopoweroff_s"],
+            "autopoweroff_label": self._state["autopoweroff_label"],
+            "autopoweroff_disabled": self._state["autopoweroff_disabled"],
+            "autopoweroff_note": self._state["autopoweroff_note"],
             "last_sync_utc": self._state["last_sync_utc"],
         }
 
     # ----------------------------------------------------------
-    # Deteccion y lectura de parametros Canon
+    # Deteccion y autopoweroff
     # ----------------------------------------------------------
     def detect(self) -> tuple[bool, str]:
         if self.simulation:
             self._state["connected"] = True
             return True, "Camara simulada OK (Modo PC)"
-
         with self._lock:
             return self._detect_unlocked()
 
@@ -153,8 +185,98 @@ class CameraController:
             self._state["model"] = "No detectada"
             return False, f"Camara no detectada: {exc}"
 
-    def refresh_state(self) -> tuple[bool, str, dict[str, Any]]:
-        """Lee dial fisico, ISO, apertura, velocidad, formato y bateria de la Canon."""
+    def _check_and_disable_autopoweroff_unlocked(self, *, attempt_disable: bool = True) -> None:
+        cfg = self._get_config("autopoweroff", timeout=8)
+        if cfg is None:
+            self._state["autopoweroff_s"] = None
+            self._state["autopoweroff_label"] = "No reportado"
+            self._state["autopoweroff_disabled"] = None
+            self._state["autopoweroff_note"] = (
+                "La cámara no reportó autopoweroff por USB; verifica manualmente en el menú amarillo."
+            )
+            return
+
+        secs = self._parse_seconds(cfg.get("current", ""))
+        if secs == 0:
+            self._state["autopoweroff_s"] = 0
+            self._state["autopoweroff_label"] = "Desactivado"
+            self._state["autopoweroff_disabled"] = True
+            self._state["autopoweroff_note"] = ""
+            return
+
+        if attempt_disable and not cfg.get("readonly", False):
+            try:
+                self._safe_run(["gphoto2", "--set-config", "autopoweroff=0"], timeout=10)
+                recheck = self._get_config("autopoweroff", timeout=8)
+                recheck_secs = self._parse_seconds(recheck.get("current", "")) if recheck else None
+                if recheck_secs == 0:
+                    self._state["autopoweroff_s"] = 0
+                    self._state["autopoweroff_label"] = "Desactivado (software)"
+                    self._state["autopoweroff_disabled"] = True
+                    self._state["autopoweroff_note"] = ""
+                    logger.info("autopoweroff desactivado por software en la camara.")
+                    return
+                if recheck_secs is not None:
+                    secs = recheck_secs
+            except Exception as exc:
+                logger.debug("No se pudo ajustar autopoweroff=0: %s", exc)
+
+        self._state["autopoweroff_s"] = secs
+        self._state["autopoweroff_label"] = self._format_poweroff_label(secs)
+        self._state["autopoweroff_disabled"] = False
+        self._state["autopoweroff_note"] = (
+            f"Desconexión automática activa ({self._state['autopoweroff_label']}). "
+            "Si no permite apagarla por USB, desactívala en Menú amarillo → Desconexión auto."
+        )
+
+    def set_autopoweroff(self, seconds: int) -> tuple[bool, str, dict[str, Any]]:
+        """Configura autopoweroff en segundos (0 = desactivar) y verifica el valor real."""
+        target_s = max(0, int(seconds))
+        if self.simulation:
+            self._state["autopoweroff_s"] = target_s
+            self._state["autopoweroff_label"] = self._format_poweroff_label(target_s) + " (SIM)"
+            self._state["autopoweroff_disabled"] = target_s == 0
+            self._state["autopoweroff_note"] = (
+                ""
+                if target_s == 0
+                else f"SIM: Desconexión automática configurada en {self._format_poweroff_label(target_s)}."
+            )
+            msg = (
+                "SIM: Apagado automático desactivado."
+                if target_s == 0
+                else f"SIM: Apagado automático ajustado a {self._format_poweroff_label(target_s)}."
+            )
+            return True, msg, self.get_cached_state()
+
+        if not self._lock.acquire(blocking=False):
+            return False, "Cámara ocupada en una captura.", self.get_cached_state()
+        try:
+            proc = self._safe_run(["gphoto2", "--set-config", f"autopoweroff={target_s}"], timeout=10)
+            self._check_and_disable_autopoweroff_unlocked(attempt_disable=False)
+            actual_s = self._state["autopoweroff_s"]
+            if proc.returncode == 0 and actual_s == target_s:
+                msg = (
+                    "Desconexión automática desactivada por software."
+                    if target_s == 0
+                    else f"Desconexión automática ajustada a {self._state['autopoweroff_label']}."
+                )
+                return True, msg, self.get_cached_state()
+            detail = (proc.stderr or proc.stdout or "").strip()
+            msg = (
+                f"La cámara mantuvo desconexión automática en {self._state['autopoweroff_label']}. "
+                "Ajústala manualmente en Menú amarillo → Desconexión auto."
+            )
+            if detail:
+                logger.warning("set_autopoweroff(%s) detalle: %s", target_s, detail)
+            return False, msg, self.get_cached_state()
+        finally:
+            self._lock.release()
+
+    def disable_autopoweroff(self) -> tuple[bool, str, dict[str, Any]]:
+        return self.set_autopoweroff(0)
+
+    def refresh_state(self, *, auto_disable_poweroff: bool = True) -> tuple[bool, str, dict[str, Any]]:
+        """Lee dial fisico, ISO, apertura, velocidad, formato, bateria y autopoweroff."""
         if self.simulation:
             self._state["last_sync_utc"] = time.strftime("%H:%M:%S UTC", time.gmtime())
             return True, f"Camara SIM sincronizada ({self._state['dial_mode']})", self.get_cached_state()
@@ -192,10 +314,13 @@ class CameraController:
             if fmt_cfg:
                 self._state["imageformat"] = fmt_cfg
 
+            self._check_and_disable_autopoweroff_unlocked(attempt_disable=auto_disable_poweroff)
+
             self._state["last_sync_utc"] = time.strftime("%H:%M:%S UTC", time.gmtime())
             msg = (
                 f"Camara sincronizada | Dial: {self._state['dial_mode']} ({self._state['dial_raw']}) "
-                f"| ISO: {self._state['iso']['current']} | Bat: {self._state['battery']}"
+                f"| ISO: {self._state['iso']['current']} | Bat: {self._state['battery']} "
+                f"| AutoPowerOff: {self._state['autopoweroff_label']}"
             )
             logger.info(msg)
             return True, msg, self.get_cached_state()
@@ -207,7 +332,6 @@ class CameraController:
             self._lock.release()
 
     def toggle_sim_dial(self) -> dict[str, Any]:
-        """Solo en simulacion PC: alterna el dial entre BULB y MANUAL para probar la UI."""
         if not self.simulation:
             return self.get_cached_state()
         if self._state["dial_mode"] == "BULB":
@@ -219,9 +343,6 @@ class CameraController:
         self._state["last_sync_utc"] = time.strftime("%H:%M:%S UTC", time.gmtime())
         return self.get_cached_state()
 
-    # ----------------------------------------------------------
-    # Cambio remoto de parametros (ISO, apertura, velocidad, formato)
-    # ----------------------------------------------------------
     def set_settings(self, updates: dict[str, str]) -> tuple[bool, str, dict[str, Any]]:
         filtered = {
             k: str(v).strip()
@@ -274,7 +395,7 @@ class CameraController:
             self._lock.release()
 
     # ----------------------------------------------------------
-    # Extraccion de preview JPG y generador simulado
+    # Extraccion de preview JPG y captura simulada / real
     # ----------------------------------------------------------
     def extract_cr2_preview(self, cr2_path: Path) -> Optional[Path]:
         jpg_path = cr2_path.with_suffix(".jpg")
@@ -343,9 +464,6 @@ class CameraController:
         img.save(jpg_path, "JPEG", quality=88)
         return jpg_path
 
-    # ----------------------------------------------------------
-    # Captura hibrida (BULB vs MANUAL)
-    # ----------------------------------------------------------
     def capture(
         self,
         *,
@@ -372,7 +490,6 @@ class CameraController:
                 logger.info(msg)
                 return True, msg, jpg_path.name
 
-            # Reconfirmar dial real justo antes de disparar (por si movieron la perilla)
             dial_cfg = self._get_config("autoexposuremodedial", timeout=8)
             shutter_cfg = self._get_config("shutterspeed", timeout=8)
             if dial_cfg or shutter_cfg:
@@ -402,7 +519,6 @@ class CameraController:
                 timeout_s = exp + 45
                 exp_label = f"{exp}s BULB"
             else:
-                # Modo MANUAL (M) u otro modo de velocidad controlada por la camara
                 cmd = [
                     "gphoto2",
                     "--capture-image-and-download",

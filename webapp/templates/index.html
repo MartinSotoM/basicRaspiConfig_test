@@ -51,9 +51,14 @@
             justify-content: space-between;
             align-items: center;
             gap: 8px;
-            padding: 2px 2px;
+            padding: 2px;
         }
-        h1 { margin: 0; font-size: 1.3rem; }
+        .header-actions {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        h1 { margin: 0; font-size: 1.25rem; }
         h2 {
             margin: 0 0 10px 0;
             font-size: 0.94rem;
@@ -62,6 +67,18 @@
             justify-content: space-between;
             align-items: center;
             gap: 8px;
+        }
+        a.nav-btn {
+            text-decoration: none;
+            padding: 8px 11px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            border-radius: 8px;
+            background: var(--primary);
+            color: #fff;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
         }
         .badge {
             display: inline-block;
@@ -77,6 +94,7 @@
         .badge.manual { background: var(--manual); }
         .badge.danger { background: var(--danger); }
         .badge.astro { background: var(--astro); }
+        .badge.muted { background: #334155; color: #cbd5e1; }
         .card {
             background: var(--card);
             border: 1px solid var(--border);
@@ -120,6 +138,44 @@
             font-size: 0.82rem;
             color: var(--muted);
         }
+        /* Barra SSD */
+        .storage-box {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+        }
+        .storage-box.warn { border-color: var(--warn); background: rgba(217, 119, 6, 0.12); }
+        .storage-box.critical, .storage-box.full { border-color: var(--danger); background: rgba(220, 38, 38, 0.16); }
+        .storage-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.82rem;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+        .bar-track {
+            width: 100%;
+            height: 8px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.2);
+            overflow: hidden;
+        }
+        .bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: var(--ok);
+            transition: width 0.3s ease;
+        }
+        .bar-fill.warn { background: var(--warn); }
+        .bar-fill.critical, .bar-fill.full { background: var(--danger); }
+        .storage-alert {
+            margin-top: 6px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
         .countdown-box {
             display: none;
             margin-top: 10px;
@@ -154,6 +210,20 @@
             gap: 8px;
             flex-wrap: wrap;
         }
+        .alert-strip {
+            padding: 9px 11px;
+            border-radius: 9px;
+            font-size: 0.82rem;
+            margin-bottom: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .alert-strip.ok { background: rgba(22, 163, 74, 0.12); border-color: var(--ok); }
+        .alert-strip.warn { background: rgba(217, 119, 6, 0.16); border-color: var(--warn); }
+        .alert-strip.danger { background: rgba(220, 38, 38, 0.16); border-color: var(--danger); }
         .gps-alert {
             padding: 10px 12px;
             border-radius: 10px;
@@ -162,17 +232,52 @@
             background: var(--surface);
             border: 1px solid var(--border);
         }
-        .gps-alert.known {
-            background: rgba(22, 163, 74, 0.15);
-            border-color: var(--ok);
+        .gps-alert.known { background: rgba(22, 163, 74, 0.15); border-color: var(--ok); }
+        .gps-alert.new-site { background: rgba(37, 99, 235, 0.15); border-color: var(--primary); }
+        .gps-alert.warn { background: rgba(217, 119, 6, 0.15); border-color: var(--warn); }
+        /* Lista Wi-Fi estilo celular */
+        .wifi-section-title {
+            font-size: 0.76rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            color: var(--muted);
+            margin: 12px 0 6px;
         }
-        .gps-alert.new-site {
-            background: rgba(37, 99, 235, 0.15);
-            border-color: var(--primary);
+        .wifi-list {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
         }
-        .gps-alert.warn {
-            background: rgba(217, 119, 6, 0.15);
-            border-color: var(--warn);
+        .wifi-item {
+            padding: 10px 11px;
+            border-radius: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .wifi-item.active-net { border-color: var(--ok); background: rgba(22, 163, 74, 0.12); }
+        .wifi-item.out-of-range { opacity: 0.56; border-style: dashed; }
+        .wifi-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+        .wifi-meta {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            font-size: 0.76rem;
+            color: var(--muted);
+        }
+        .wifi-pwd-row {
+            display: flex;
+            gap: 6px;
+            margin-top: 4px;
         }
         .photo-wrap {
             text-align: center;
@@ -187,7 +292,7 @@
             border-radius: 10px;
             border: 1px solid var(--border);
         }
-        input[type="number"], input[type="text"], select {
+        input[type="number"], input[type="text"], input[type="password"], select {
             width: 100%;
             padding: 10px;
             border-radius: 9px;
@@ -237,20 +342,22 @@
         button.danger { background: var(--danger); }
         button.full { grid-column: 1 / -1; }
         button.small {
-            padding: 8px 10px;
+            padding: 7px 10px;
             font-size: 0.8rem;
             border-radius: 8px;
             background: var(--card);
             border: 1px solid var(--border);
             color: var(--text);
         }
+        button.small.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+        button.small.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
         details > summary {
             list-style: none;
             cursor: pointer;
             font-weight: 700;
             font-size: 0.9rem;
             color: var(--primary);
-            padding: 8px 0 2px;
+            padding: 6px 0 2px;
         }
         details > summary::-webkit-details-marker { display: none; }
         textarea {
@@ -269,8 +376,8 @@
         .footer {
             text-align: center;
             color: var(--muted);
-            font-size: 0.76rem;
-            padding: 4px 0 14px;
+            font-size: 0.78rem;
+            padding: 6px 0 16px;
         }
     </style>
 </head>
@@ -281,13 +388,16 @@
                 <h1>SQC • LabSens PUCV</h1>
                 <span id="modeBadge" class="badge">Cargando...</span>
             </div>
-            <button class="small" onclick="toggleTheme()">🌓 Tema</button>
+            <div class="header-actions">
+                <a class="nav-btn" href="/gallery">📁 Galería</a>
+                <button class="small" onclick="toggleTheme()">🌓</button>
+            </div>
         </div>
 
-        <!-- 1. Telemetria Solar y Cuenta Regresiva a -18 grados -->
+        <!-- 1. Telemetria Solar, Cuenta Regresiva -18 y Estado SSD -->
         <div class="card">
             <h2>
-                <span>Telemetría Solar</span>
+                <span>Telemetría Solar y SSD</span>
                 <span id="netBadge" class="label" style="margin:0;">---</span>
             </h2>
             <div class="grid">
@@ -308,6 +418,18 @@
                 </div>
             </div>
 
+            <!-- Barra de almacenamiento SSD -->
+            <div id="storageBox" class="storage-box">
+                <div class="storage-top">
+                    <span>💾 <strong>SSD Libre:</strong> <span id="ssdFreeText">-- GB</span></span>
+                    <span id="ssdPhotosEst" class="label" style="margin:0;">~-- fotos RAW</span>
+                </div>
+                <div class="bar-track">
+                    <div id="ssdBarFill" class="bar-fill" style="width: 0%;"></div>
+                </div>
+                <div id="ssdAlertText" class="storage-alert hidden"></div>
+            </div>
+
             <div id="autoCountdownBox" class="countdown-box">
                 ⏳ Auto ACTIVO — Próxima foto en: <span id="autoCountdownText">--:--</span>
                 <span style="font-weight:400;font-size:0.82rem;display:block;margin-top:2px;">
@@ -316,7 +438,39 @@
             </div>
         </div>
 
-        <!-- 2. Despliegue: GPS Celular, Sitios Guardados y Duracion de Campana -->
+        <!-- 2. Gestor Wi-Fi y Hotspot estilo celular -->
+        <div class="card">
+            <h2>
+                <span>📶 Red Wi-Fi y Hotspot</span>
+                <span id="wifiModePill" class="badge muted">---</span>
+            </h2>
+            <div class="label" id="wifiQuickSummary" style="margin-bottom:4px;">
+                Red actual: ---
+            </div>
+
+            <details id="wifiDetails" ontoggle="onWifiToggle(this.open)">
+                <summary>⚙️ Administrar Wi-Fi / Hotspot SQC-LabSens ▾</summary>
+
+                <div class="mode-actions" style="margin-top:10px;">
+                    <button class="primary" style="flex:1;padding:10px;" onclick="activateHotspot()">📡 Activar Hotspot (SQC-LabSens)</button>
+                    <button class="small" onclick="loadWifiStatus(true)">🔄 Buscar redes</button>
+                </div>
+
+                <div id="wifiFeedback" class="gps-alert hidden"></div>
+
+                <div class="wifi-section-title">Redes cercanas disponibles</div>
+                <div id="wifiNearbyList" class="wifi-list">
+                    <div class="label">Pulsa "Buscar redes" para escanear...</div>
+                </div>
+
+                <div class="wifi-section-title">Redes guardadas fuera de alcance</div>
+                <div id="wifiSavedOutList" class="wifi-list">
+                    <div class="label">Sin redes guardadas fuera de alcance.</div>
+                </div>
+            </details>
+        </div>
+
+        <!-- 3. Sitio, GPS del Celular y Campaña -->
         <div class="card">
             <h2>
                 <span>📍 Sitio y Campaña de Despliegue</span>
@@ -381,7 +535,7 @@
             </details>
         </div>
 
-        <!-- 3. Control Canon adaptativo (M vs B) -->
+        <!-- 4. Control Canon adaptativo (M vs B) + Estado autopoweroff -->
         <div class="card">
             <h2>
                 <span>Control de Cámara</span>
@@ -398,6 +552,23 @@
                     <button class="small" onclick="refreshCamera()">🔄 Sincronizar cámara</button>
                     <button id="simDialBtn" class="small hidden" onclick="toggleSimDial()">🎛️ Simular dial (M ↔ B)</button>
                 </div>
+            </div>
+
+            <!-- Estado de desconexion automatica (autopoweroff) -->
+            <div id="powerOffBanner" class="alert-strip hidden">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span id="powerOffText">⏱️ Apagado automático: ---</span>
+                    <div id="powerOffControls" style="display:flex;gap:6px;align-items:center;" class="hidden">
+                        <select id="powerOffSelect" style="width:auto;padding:6px 8px;font-size:0.8rem;">
+                            <option value="0">Desactivar</option>
+                            <option value="480">8 min</option>
+                            <option value="900">15 min</option>
+                            <option value="1800">30 min</option>
+                        </select>
+                        <button class="small primary" onclick="applyPowerOffSetting()">Aplicar</button>
+                    </div>
+                </div>
+                <span id="powerOffNote" class="label" style="margin:0;"></span>
             </div>
 
             <div class="grid">
@@ -428,7 +599,7 @@
             </div>
         </div>
 
-        <!-- 4. Disparo y Modo Automatico -->
+        <!-- 5. Disparo y Modo Automatico -->
         <div class="card">
             <h2>Disparo y Modo Automático</h2>
             <div class="grid">
@@ -438,7 +609,7 @@
                 </div>
                 <div style="display:flex;align-items:flex-end;">
                     <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;cursor:pointer;padding-bottom:8px;">
-                        <input type="checkbox" id="shootNowCheck" checked>
+                        <input type="checkbox" id="shootNowCheck" checked onchange="syncAppSettings()">
                         <span>Disparar 1ª foto al iniciar Auto</span>
                     </label>
                 </div>
@@ -454,30 +625,33 @@
 
             <div class="controls" style="margin-top:12px;">
                 <button id="shootBtn" class="primary full" onclick="sendActionWithTime('Button 1')">📸 Tomar Foto</button>
-                <button class="ok" onclick="sendActionWithTime('Button 2')">▶️ Iniciar Auto</button>
+                <button class="ok" onclick="startAutoWithGuard()">▶️ Iniciar Auto</button>
                 <button onclick="sendAction('Button 3')">⏹️ Detener Auto</button>
                 <button class="danger" onclick="confirmPower('Reboot')">🔄 Reiniciar</button>
                 <button class="danger" onclick="confirmPower('Shutdown')">⏻ Apagar</button>
             </div>
         </div>
 
-        <!-- 5. Ultima fotografia -->
+        <!-- 6. Ultima fotografia -->
         <div class="card">
-            <h2><span>Última Fotografía</span><span id="photoLabel" class="label" style="margin:0;">sin capturas</span></h2>
+            <h2>
+                <span>Última Fotografía</span>
+                <span id="photoLabel" class="label" style="margin:0;">sin capturas</span>
+            </h2>
             <div class="photo-wrap">
                 <img id="photo" alt="Última foto SQC" style="display:none;">
                 <p id="noPhotoMsg" style="color:var(--muted);font-size:0.9rem;">Aún no hay fotografías en esta campaña.</p>
             </div>
         </div>
 
-        <!-- 6. Consola y logs -->
+        <!-- 7. Consola y logs -->
         <div class="card">
             <h2><span>Consola y Bitácora</span><span class="label" style="margin:0;">logs/sqc.log</span></h2>
             <textarea id="console" readonly></textarea>
         </div>
 
         <div class="footer">
-            LabSens PUCV • Proyecto Blubo / SQC • Bloque B
+            LabSens PUCV • Proyecto Blubo • SQC Cámara
         </div>
     </div>
 
@@ -487,14 +661,13 @@
         let lastChoicesSig = {};
         let autoActive = false;
         let autoRemainingS = null;
+        let latestCameraState = null;
 
-        // Estado solar para tick local cada 1s
         let solarNightActive = false;
         let solarCountdownS = null;
         let sunsetCountdownS = null;
         let sunsetBeforeNight = false;
 
-        // Estado sitios y GPS
         let savedSites = [];
         let matchedSiteId = null;
         let lastGpsSource = "manual";
@@ -562,6 +735,244 @@
             }
         }
 
+        // ----------------------------------------------------------
+        // Barra SSD en tiempo real
+        // ----------------------------------------------------------
+        function renderStorage(st) {
+            if (!st) return;
+            const box = document.getElementById("storageBox");
+            const fill = document.getElementById("ssdBarFill");
+            const alertEl = document.getElementById("ssdAlertText");
+
+            box.className = "storage-box " + (st.level !== "ok" ? st.level : "");
+            fill.className = "bar-fill " + (st.level !== "ok" ? st.level : "");
+            fill.style.width = Math.min(100, Math.max(2, st.used_pct || 0)) + "%";
+
+            document.getElementById("ssdFreeText").textContent =
+                `${st.free_gb} GB / ${st.total_gb} GB (${st.used_pct}% usado)`;
+            document.getElementById("ssdPhotosEst").textContent = `~${st.est_photos_left} fotos RAW`;
+
+            if (st.alert_msg) {
+                alertEl.textContent = "⚠️ " + st.alert_msg;
+                alertEl.classList.remove("hidden");
+            } else {
+                alertEl.classList.add("hidden");
+            }
+        }
+
+        // ----------------------------------------------------------
+        // Gestor Wi-Fi / Hotspot estilo celular
+        // ----------------------------------------------------------
+        function showWifiFeedback(msg, cssClass) {
+            const el = document.getElementById("wifiFeedback");
+            if (!msg) {
+                el.classList.add("hidden");
+                return;
+            }
+            el.textContent = msg;
+            el.className = "gps-alert " + (cssClass || "");
+        }
+
+        function onWifiToggle(isOpen) {
+            if (isOpen) loadWifiStatus(false);
+        }
+
+        function loadWifiStatus(rescan) {
+            if (rescan) showWifiFeedback("📡 Escaneando redes Wi-Fi cercanas...", "");
+            fetch("/api/wifi/status" + (rescan ? "?rescan=1" : ""))
+            .then(r => r.json())
+            .then(renderWifiPanel)
+            .catch(() => showWifiFeedback("⚠️ No se pudo consultar el estado de Wi-Fi.", "warn"));
+        }
+
+        function renderWifiPanel(w) {
+            if (!w) return;
+            const pill = document.getElementById("wifiModePill");
+            if (w.hotspot_active) {
+                pill.textContent = "HOTSPOT ACTIVO";
+                pill.className = "badge astro";
+            } else if (w.mode === "WIFI") {
+                pill.textContent = "WI-FI CONECTADO";
+                pill.className = "badge ok";
+            } else if (w.mode === "ETH") {
+                pill.textContent = "ETHERNET";
+                pill.className = "badge manual";
+            } else {
+                pill.textContent = w.mode || "SIN RED";
+                pill.className = "badge muted";
+            }
+
+            const ipTxt = w.wlan_ip || w.eth_ip || "-";
+            document.getElementById("wifiQuickSummary").textContent =
+                `Red actual: ${w.active_ssid || "-"} (${ipTxt})`;
+
+            if (w.last_error) {
+                showWifiFeedback("⚠️ " + w.last_error, "warn");
+            } else if (w.last_message) {
+                showWifiFeedback("ℹ️ " + w.last_message, "known");
+            } else if (w.scan_note) {
+                showWifiFeedback("ℹ️ " + w.scan_note, "");
+            }
+
+            // 1) Redes cercanas
+            const nearbyBox = document.getElementById("wifiNearbyList");
+            nearbyBox.innerHTML = "";
+            const nearby = Array.isArray(w.nearby) ? w.nearby : [];
+            if (!nearby.length) {
+                const empty = document.createElement("div");
+                empty.className = "label";
+                empty.textContent = "No se detectaron redes cercanas. Pulsa 'Buscar redes'.";
+                nearbyBox.appendChild(empty);
+            } else {
+                nearby.forEach(net => {
+                    const card = document.createElement("div");
+                    card.className = "wifi-item" + (net.active ? " active-net" : "");
+
+                    const row = document.createElement("div");
+                    row.className = "wifi-row";
+
+                    const left = document.createElement("div");
+                    const title = document.createElement("strong");
+                    title.textContent = net.ssid;
+                    const meta = document.createElement("div");
+                    meta.className = "wifi-meta";
+                    meta.textContent =
+                        `Señal ${net.signal}%` +
+                        (net.security ? ` • 🔒 ${net.security}` : " • Abierta") +
+                        (net.saved ? " • Guardada" : "");
+                    left.appendChild(title);
+                    left.appendChild(meta);
+
+                    const right = document.createElement("div");
+                    if (net.active) {
+                        const b = document.createElement("span");
+                        b.className = "badge ok";
+                        b.textContent = "Conectada";
+                        right.appendChild(b);
+                    } else if (net.saved || !net.security) {
+                        const btn = document.createElement("button");
+                        btn.className = "small primary";
+                        btn.textContent = "Conectar";
+                        btn.onclick = () => connectToWifi(net.ssid, "", net.con_name || "");
+                        right.appendChild(btn);
+                    } else {
+                        const btn = document.createElement("button");
+                        btn.className = "small";
+                        btn.textContent = "Clave ▾";
+                        btn.onclick = () => {
+                            pwdWrap.classList.toggle("hidden");
+                            if (!pwdWrap.classList.contains("hidden")) pwdInput.focus();
+                        };
+                        right.appendChild(btn);
+                    }
+
+                    row.appendChild(left);
+                    row.appendChild(right);
+                    card.appendChild(row);
+
+                    // Fila desplegable de clave para redes nuevas con seguridad
+                    const pwdWrap = document.createElement("div");
+                    pwdWrap.className = "wifi-pwd-row hidden";
+                    const pwdInput = document.createElement("input");
+                    pwdInput.type = "password";
+                    pwdInput.placeholder = "Contraseña Wi-Fi";
+                    const goBtn = document.createElement("button");
+                    goBtn.className = "small primary";
+                    goBtn.textContent = "Unirse";
+                    goBtn.onclick = () => connectToWifi(net.ssid, pwdInput.value, "");
+                    pwdWrap.appendChild(pwdInput);
+                    pwdWrap.appendChild(goBtn);
+                    card.appendChild(pwdWrap);
+
+                    nearbyBox.appendChild(card);
+                });
+            }
+
+            // 2) Redes guardadas fuera de alcance (en gris / opacas)
+            const outBox = document.getElementById("wifiSavedOutList");
+            outBox.innerHTML = "";
+            const outList = Array.isArray(w.saved_out_of_range) ? w.saved_out_of_range : [];
+            if (!outList.length) {
+                const empty = document.createElement("div");
+                empty.className = "label";
+                empty.textContent = "Todas las redes guardadas están visibles arriba o no hay otras guardadas.";
+                outBox.appendChild(empty);
+            } else {
+                outList.forEach(item => {
+                    const card = document.createElement("div");
+                    card.className = "wifi-item out-of-range";
+                    const row = document.createElement("div");
+                    row.className = "wifi-row";
+
+                    const left = document.createElement("div");
+                    const title = document.createElement("strong");
+                    title.textContent = item.ssid;
+                    const meta = document.createElement("div");
+                    meta.className = "wifi-meta";
+                    meta.textContent = "Guardada • Fuera de alcance ahora";
+                    left.appendChild(title);
+                    left.appendChild(meta);
+
+                    const forgetBtn = document.createElement("button");
+                    forgetBtn.className = "small";
+                    forgetBtn.textContent = "Olvidar";
+                    forgetBtn.onclick = () => forgetWifi(item.name);
+
+                    row.appendChild(left);
+                    row.appendChild(forgetBtn);
+                    card.appendChild(row);
+                    outBox.appendChild(card);
+                });
+            }
+        }
+
+        function activateHotspot() {
+            if (!confirm("¿Activar Hotspot propio 'SQC-LabSens' (192.168.50.1)? Si estabas por Wi-Fi, deberás conectarte a esa red.")) {
+                return;
+            }
+            showWifiFeedback("📡 Activando Hotspot SQC-LabSens...", "");
+            fetch("/api/wifi/hotspot", { method: "POST" })
+            .then(r => r.json())
+            .then(data => {
+                showWifiFeedback((data.ok ? "✅ " : "⚠️ ") + data.message, data.ok ? "known" : "warn");
+                if (data.wifi) renderWifiPanel(data.wifi);
+            })
+            .catch(() => showWifiFeedback("ℹ️ Orden enviada. Conéctate a 'SQC-LabSens' y abre https://192.168.50.1:5001", "known"));
+        }
+
+        function connectToWifi(ssid, password, conName) {
+            showWifiFeedback(`🔄 Conectando a '${ssid}'... (si falla, volverá automáticamente a SQC-LabSens)`, "");
+            fetch("/api/wifi/connect", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ssid, password, con_name: conName })
+            })
+            .then(r => r.json())
+            .then(data => {
+                showWifiFeedback((data.ok ? "✅ " : "⚠️ ") + data.message, data.ok ? "known" : "warn");
+                if (data.wifi) renderWifiPanel(data.wifi);
+            })
+            .catch(() => showWifiFeedback("ℹ️ Cambio de red en curso. Si falla, volverá solo a SQC-LabSens en ~25 s.", ""));
+        }
+
+        function forgetWifi(conName) {
+            if (!confirm(`¿Olvidar la red guardada "${conName}"?`)) return;
+            fetch("/api/wifi/forget", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ con_name: conName })
+            })
+            .then(r => r.json())
+            .then(data => {
+                showWifiFeedback((data.ok ? "✅ " : "⚠️ ") + data.message, data.ok ? "known" : "warn");
+                if (data.wifi) renderWifiPanel(data.wifi);
+            })
+            .catch(() => {});
+        }
+
+        // ----------------------------------------------------------
+        // Sitios, GPS y Campañas
+        // ----------------------------------------------------------
         function showGpsBanner(text, cssClass) {
             const box = document.getElementById("gpsStatusBanner");
             box.textContent = text;
@@ -668,15 +1079,18 @@
             showGpsBanner("📡 Solicitando ubicación GPS del dispositivo...", "");
             navigator.geolocation.getCurrentPosition(
                 pos => {
-                    const lat = pos.coords.latitude;
-                    const lon = pos.coords.longitude;
-                    const alt = pos.coords.altitude || 0;
-                    verifyCoordinatesOnServer(lat, lon, alt, "", "phone_gps");
+                    verifyCoordinatesOnServer(
+                        pos.coords.latitude,
+                        pos.coords.longitude,
+                        pos.coords.altitude || 0,
+                        "",
+                        "phone_gps"
+                    );
                 },
                 err => {
                     let hint = "No se pudo obtener el GPS.";
                     if (window.location.protocol !== "https:" && window.location.hostname !== "127.0.0.1" && window.location.hostname !== "localhost") {
-                        hint = "El navegador bloquea el GPS en HTTP (se habilitará con HTTPS en el Bloque C). Mientras tanto puedes ingresar coordenadas o usar un sitio guardado.";
+                        hint = "Usa HTTPS (https://...) para habilitar el GPS del celular.";
                     } else if (err.code === 1) {
                         hint = "Permiso de ubicación denegado en el navegador. Activa el GPS y vuelve a intentar.";
                     }
@@ -729,6 +1143,9 @@
             .catch(err => console.error(err));
         }
 
+        // ----------------------------------------------------------
+        // Astronomia y Camara (incluye autopoweroff + guardia Auto)
+        // ----------------------------------------------------------
         function renderSolarCountdown(solar) {
             if (!solar) return;
             const hero = document.getElementById("astroHero");
@@ -800,12 +1217,95 @@
             }
         }
 
+        function renderPowerOffStatus(cam) {
+            const banner = document.getElementById("powerOffBanner");
+            const txt = document.getElementById("powerOffText");
+            const note = document.getElementById("powerOffNote");
+            const ctrls = document.getElementById("powerOffControls");
+
+            if (!cam || !cam.connected) {
+                banner.classList.add("hidden");
+                return;
+            }
+
+            banner.classList.remove("hidden");
+            if (cam.autopoweroff_disabled === true) {
+                banner.className = "alert-strip ok";
+                txt.textContent = `✅ Apagado automático: ${cam.autopoweroff_label || "Desactivado"}`;
+                note.textContent = "La cámara permanecerá despierta durante capturas largas y modo Solo Noche.";
+                ctrls.classList.add("hidden");
+            } else if (cam.autopoweroff_disabled === false) {
+                banner.className = "alert-strip warn";
+                txt.textContent = `⚠️ Apagado automático ACTIVO: ${cam.autopoweroff_label || "Activo"}`;
+                note.textContent = cam.autopoweroff_note || "La cámara se dormirá si pasa inactiva más de este tiempo.";
+                ctrls.classList.remove("hidden");
+            } else {
+                banner.className = "alert-strip";
+                txt.textContent = `ℹ️ Apagado automático: ${cam.autopoweroff_label || "No reportado"}`;
+                note.textContent = cam.autopoweroff_note || "";
+                ctrls.classList.remove("hidden");
+            }
+        }
+
+        function applyPowerOffSetting() {
+            const secs = parseInt(document.getElementById("powerOffSelect").value || "0", 10);
+            logLine(`Ajustando apagado automático (${secs === 0 ? "Desactivar" : (secs / 60) + " min"})...`);
+            fetch("/api/camera/autopoweroff", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ seconds: secs })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.message && !data.ok) {
+                    alert("⚠️ " + data.message);
+                }
+                refreshStatus();
+            })
+            .catch(() => {});
+        }
+
+        function startAutoWithGuard() {
+            const intervalMin = Math.max(1, parseInt(document.getElementById("timeInput").value || "5", 10));
+            const intervalSec = intervalMin * 60;
+            const nightOnlyChecked = document.getElementById("nightMode").checked;
+
+            if (latestCameraState && latestCameraState.connected && latestCameraState.autopoweroff_disabled === false) {
+                const poSec = latestCameraState.autopoweroff_s;
+                const poLabel = latestCameraState.autopoweroff_label || `${poSec} s`;
+
+                if (poSec && poSec > 0 && intervalSec >= poSec) {
+                    const msg =
+                        `⚠️ ALERTA DE APAGADO AUTOMÁTICO\n\n` +
+                        `La cámara tiene activada la desconexión automática en ${poLabel}, ` +
+                        `que es menor o igual a tu intervalo de disparo (${intervalMin} min).\n\n` +
+                        `La cámara se dormirá entre fotos y dejará de responder.\n` +
+                        `• Disminuye el intervalo por debajo de ${Math.floor(poSec / 60)} min, o\n` +
+                        `• Desactiva 'Desconexión auto' en el Menú amarillo de la Canon.\n\n` +
+                        `¿Deseas iniciar el modo automático de todas formas?`;
+                    if (!confirm(msg)) return;
+                } else if (nightOnlyChecked && !solarNightActive) {
+                    const msg =
+                        `⚠️ ALERTA DE APAGADO AUTOMÁTICO (SOLO NOCHE)\n\n` +
+                        `La cámara tiene desconexión automática en ${poLabel} y el Sol aún no baja de -18°.\n` +
+                        `Mientras espera el anochecer, la Canon se suspenderá.\n\n` +
+                        `Desactiva 'Desconexión auto' en la cámara antes de dejarla operando.\n` +
+                        `¿Deseas iniciar de todas formas?`;
+                    if (!confirm(msg)) return;
+                }
+            }
+            sendActionWithTime("Button 2");
+        }
+
         function renderCameraUI(cam, expBulbS, isSim) {
             if (!cam) return;
+            latestCameraState = cam;
             document.getElementById("simDialBtn").classList.toggle("hidden", !isSim);
             document.getElementById("simGpsBtn").classList.toggle("hidden", !isSim);
             document.getElementById("camModel").textContent = cam.model || "---";
             document.getElementById("camBattery").textContent = "🔋 " + (cam.battery || "---");
+
+            renderPowerOffStatus(cam);
 
             const dialBadge = document.getElementById("dialBadge");
             const dialHint = document.getElementById("dialHint");
@@ -988,8 +1488,18 @@
                 document.getElementById("thresholdHint").textContent =
                     "Bloquea si el Sol está sobre " + data.solar.threshold_deg + "° (" + data.solar.site_name + ")";
 
+                // Resumen rapido Wi-Fi sin esperar a abrir el acordeon
+                document.getElementById("wifiQuickSummary").textContent =
+                    `Red actual: ${data.ssid || "-"} (${data.ip_addr || "-"})`;
+                const wp = document.getElementById("wifiModePill");
+                if (data.network_mode === "AP") { wp.textContent = "HOTSPOT"; wp.className = "badge astro"; }
+                else if (data.network_mode === "WIFI") { wp.textContent = "WI-FI"; wp.className = "badge ok"; }
+                else if (data.network_mode === "ETH") { wp.textContent = "ETHERNET"; wp.className = "badge manual"; }
+                else { wp.textContent = data.network_mode || "OFF"; wp.className = "badge muted"; }
+
                 renderSolarCountdown(data.solar);
                 renderCampaignSummary(data.campaign);
+                renderStorage(data.storage);
 
                 autoActive = Boolean(data.auto);
                 autoRemainingS = data.next_auto_in_s;
@@ -1003,6 +1513,7 @@
                     document.getElementById("timeInput").value = data.interval_min;
                     document.getElementById("exposureTime").value = data.exposure_s;
                     document.getElementById("nightMode").checked = data.night_only;
+                    document.getElementById("shootNowCheck").checked = Boolean(data.shoot_now);
                     initializedInputs = true;
                 }
 
@@ -1015,7 +1526,6 @@
             .catch(() => {});
         }
 
-        // Tick local de 1 segundo para ambas cuentas regresivas (Auto y Sol -18)
         setInterval(() => {
             if (autoActive && autoRemainingS !== null && autoRemainingS > 0) {
                 autoRemainingS -= 1;

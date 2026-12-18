@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 import platform
@@ -14,13 +15,24 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
 
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import (
+    Flask,
+    after_this_request,
+    jsonify,
+    render_template,
+    request,
+    send_file,
+    send_from_directory,
+)
 from PIL import Image, ImageDraw, ImageFont
 
 from modules.camera_controller import CameraController
+from modules.runtime_state import RuntimeStateStore
 from modules.site_manager import DURATION_PRESETS, SiteManager
 from modules.solar_schedule import SolarSchedule
+from modules.storage_manager import StorageManager
 from modules.tls_cert import ensure_tls_cert
+from modules.wifi_manager import WifiManager
 
 # ==========================================================
 # Deteccion automatica de hardware (Raspberry Pi vs PC)
@@ -105,17 +117,42 @@ TRIPLE_PRESS_WINDOW_S = 1.2
 SUDO_REBOOT_CMD = ["sudo", "-n", "/usr/sbin/reboot"]
 SUDO_SHUTDOWN_CMD = ["sudo", "-n", "/usr/sbin/shutdown", "-h", "now"]
 
-# Modulos principales
-site_manager = SiteManager(CONFIG_DIR, PHOTO_FOLDER)
-solar_schedule = SolarSchedule(CONFIG_DIR / "sqc_config.json")
-camera_ctrl = CameraController(site_manager.get_active_photo_dir(), simulation=SIMULATION_MODE)
-
 # ==========================================================
-# Estado global
+# Estado global y modulos principales
 # ==========================================================
 MSG_LOCK = threading.Lock()
 AUTO_LOCK = threading.Lock()
 MSG_QUEUE: deque[str] = deque(maxlen=250)
+
+
+def push_msg(msg: str, level: str = "info") -> None:
+    stamp = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+    line = f"{stamp} | {msg}"
+    with MSG_LOCK:
+        MSG_QUEUE.append(line)
+    if level == "error":
+        logger.error(msg)
+    elif level == "warning":
+        logger.warning(msg)
+    else:
+        logger.info(msg)
+
+
+site_manager = SiteManager(CONFIG_DIR, PHOTO_FOLDER)
+solar_schedule = SolarSchedule(CONFIG_DIR / "sqc_config.json")
+camera_ctrl = CameraController(site_manager.get_active_photo_dir(), simulation=SIMULATION_MODE)
+storage_mgr = StorageManager(
+    PHOTO_FOLDER,
+    CONFIG_DIR / "downloads_log.json",
+    warn_gb=10.0,
+    critical_gb=5.0,
+    min_free_gb=1.0,
+)
+runtime_store = RuntimeStateStore(CONFIG_DIR / "runtime_state.json")
+wifi_mgr = WifiManager(simulation=SIMULATION_MODE, on_event=push_msg)
+
+_boot_state = runtime_store.load()
+_restored_auto_on_boot = False
 
 serial_if = None
 oled = None
@@ -123,11 +160,16 @@ font_default = None
 font_big = None
 
 auto = False
-interval_s = 5 * 60
+interval_s = max(1, int(_boot_state.get("interval_min", 5))) * 60
 next_auto_shot_mono: Optional[float] = None
-exposure_s = 10
+exposure_s = max(1, int(_boot_state.get("exposure_s", 10)))
+shoot_now_pref = bool(_boot_state.get("shoot_now", True))
 photo_count = 0
-night_only = bool(site_manager.get_active_campaign().get("default_night_only", False))
+night_only = (
+    bool(_boot_state["night_only"])
+    if _boot_state.get("updated_utc") is not None
+    else bool(site_manager.get_active_campaign().get("default_night_only", False))
+)
 
 status_text = "Iniciando..."
 status_until_monotonic = 0.0
@@ -149,23 +191,23 @@ last_led_flash = 0.0
 
 
 # ==========================================================
-# Utilidades basicas y logs
+# Utilidades basicas, persistencia y logs
 # ==========================================================
 def trim(txt: object, max_len: int = 21) -> str:
     return str(txt)[:max_len]
 
 
-def push_msg(msg: str, level: str = "info") -> None:
-    stamp = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
-    line = f"{stamp} | {msg}"
-    with MSG_LOCK:
-        MSG_QUEUE.append(line)
-    if level == "error":
-        logger.error(msg)
-    elif level == "warning":
-        logger.warning(msg)
-    else:
-        logger.info(msg)
+def persist_runtime_state() -> None:
+    try:
+        runtime_store.save(
+            auto=auto,
+            interval_min=max(1, interval_s // 60),
+            exposure_s=exposure_s,
+            night_only=night_only,
+            shoot_now=shoot_now_pref,
+        )
+    except Exception as exc:
+        logger.warning("No se pudo guardar runtime_state.json: %s", exc)
 
 
 def pop_all_msgs() -> list[str]:
@@ -235,6 +277,29 @@ def current_mode_label() -> str:
 
 def safe_run(cmd: list[str], timeout: Optional[int] = None) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+
+def rotate_active_campaign_folder() -> dict:
+    """Crea una nueva carpeta limpia con fecha actual para continuar capturando tras un borrado seguro."""
+    global photo_count
+    camp = site_manager.get_active_campaign()
+    now = datetime.now(timezone.utc)
+    site_id = camp.get("site_id") or "sitio_sqc"
+    mode = camp.get("duration_mode") or "test"
+    suffix = DURATION_PRESETS.get(mode, DURATION_PRESETS["test"])["suffix"]
+    new_folder = f"{site_id}_{now.strftime('%Y%m%d_%H%M%S')}_{suffix}"
+
+    (PHOTO_FOLDER / new_folder).mkdir(parents=True, exist_ok=True)
+    camp["folder_name"] = new_folder
+    camp["started_utc"] = now.isoformat()
+    camp.pop("expired", None)
+    site_manager.campaign_path.write_text(
+        json.dumps(camp, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    camera_ctrl.photo_folder = PHOTO_FOLDER / new_folder
+    photo_count = 0
+    return site_manager.get_active_campaign()
 
 
 # ==========================================================
@@ -409,7 +474,7 @@ def led_short_flash(color: str, width_s: float = LED_FLASH_WIDTH_S) -> None:
 
 
 # ==========================================================
-# Estado y fotos (organizadas por campana)
+# Estado y fotos (organizadas por campaña + freno SSD)
 # ==========================================================
 def default_system_status_line() -> str:
     return "Sistema: Error" if system_error_latched else "Sistema: OK"
@@ -475,6 +540,12 @@ def get_latest_photo() -> Optional[str]:
 
 def take_photo(*, source: str = "manual", wake_outputs: bool = True) -> tuple[bool, str, Optional[str]]:
     global photo_count
+
+    ok_disk, disk_err = storage_mgr.can_capture()
+    if not ok_disk:
+        set_status("SSD lleno (<1GB)", notify_web=False, wake_outputs=wake_outputs, transient_s=5.0, error_state=True)
+        push_msg(disk_err, level="error")
+        return False, disk_err, None
 
     active_dir = site_manager.get_active_photo_dir()
     camera_ctrl.photo_folder = active_dir
@@ -544,10 +615,10 @@ def check_network() -> tuple[str, str, str]:
 
     if eth_ip:
         return "Ethernet", eth_ip, "ETH"
+    if wlan_ip.startswith("192.168.50.") or wlan_ip.startswith("10.42."):
+        return "SQC-LabSens", wlan_ip, "AP"
     if ssid_now and wlan_ip:
         return ssid_now, wlan_ip, "WIFI"
-    if wlan_ip.startswith("192.168.50.") or wlan_ip.startswith("10.42."):
-        return "SQC-AP", wlan_ip, "AP"
     if wlan_ip:
         return ssid_now or "WLAN", wlan_ip, "WIFI"
     return "-", "-", "OFF"
@@ -564,8 +635,9 @@ def apply_runtime_settings(
     tiempo_min: Optional[object] = None,
     exposure_time: Optional[object] = None,
     night_mode: Optional[object] = None,
+    shoot_now: Optional[object] = None,
 ) -> dict[str, bool]:
-    global interval_s, exposure_s, night_only, next_auto_shot_mono
+    global interval_s, exposure_s, night_only, shoot_now_pref, next_auto_shot_mono
 
     changed = {"interval_changed": False, "exposure_changed": False, "night_changed": False}
 
@@ -595,6 +667,12 @@ def apply_runtime_settings(
         if new_night != night_only:
             night_only = new_night
             changed["night_changed"] = True
+
+    if shoot_now is not None:
+        shoot_now_pref = bool(shoot_now)
+
+    if any(changed.values()) or shoot_now is not None:
+        persist_runtime_state()
 
     return changed
 
@@ -672,6 +750,8 @@ def button_task() -> None:
                             kwargs={"source": "button", "wake_outputs": True},
                             daemon=True,
                         ).start()
+                elif not reboot_sent and held >= BUTTON_LONGPRESS_AP_S and held < BUTTON_LONGPRESS_REBOOT_S:
+                    wifi_mgr.activate_hotspot(async_switch=True)
             last_state = state
             time.sleep(0.02)
         except Exception as exc:
@@ -701,7 +781,7 @@ def heartbeat_led_task() -> None:
 
 
 def supervisor_task() -> None:
-    global startup_ready, auto, next_auto_shot_mono
+    global startup_ready, auto, next_auto_shot_mono, _restored_auto_on_boot
 
     mode_banner = "MODO SIMULACION (PC)" if SIMULATION_MODE else "MODO RASPBERRY PI"
     camp = site_manager.get_active_campaign()
@@ -714,9 +794,20 @@ def supervisor_task() -> None:
     if ok_display:
         draw_center_message("Iniciando SQC...", msg_display, "")
 
-    ok_cam, msg_cam, _ = camera_ctrl.refresh_state()
+    ok_cam, msg_cam, _ = camera_ctrl.refresh_state(auto_disable_poweroff=True)
     push_msg(msg_cam, level="info" if ok_cam else "warning")
     refresh_network_state()
+
+    # Recuperacion automatica tras corte de energia / reinicio
+    if _boot_state.get("auto") and not site_manager.is_campaign_expired():
+        with AUTO_LOCK:
+            auto = True
+            next_auto_shot_mono = time.monotonic() + 15.0  # 15 s de margen al arrancar
+            _restored_auto_on_boot = True
+        push_msg(
+            f"Recuperación tras corte de energía: retomando Modo AUTO cada {interval_s // 60} min "
+            f"(Solo Noche={'ON' if night_only else 'OFF'}). Primera captura en 15 s."
+        )
 
     set_status("Sistema listo", notify_web=True, wake_outputs=True, transient_s=3.0, error_state=False)
     startup_ready = True
@@ -749,12 +840,13 @@ def supervisor_task() -> None:
                         should_shoot = True
 
             if campaign_finished:
-                msg = "Campana finalizada: se cumplio la duracion programada. Modo Auto detenido."
-                set_status("Campana finalizada", notify_web=False, wake_outputs=True, transient_s=5.0)
+                persist_runtime_state()
+                msg = "Campaña finalizada: se cumplió la duración programada. Modo Auto detenido."
+                set_status("Campaña finalizada", notify_web=False, wake_outputs=True, transient_s=5.0)
                 push_msg(msg)
 
             if should_shoot:
-                push_msg(f"Auto: ejecutando captura programada (proxima en {interval_s // 60} min)")
+                push_msg(f"Auto: ejecutando captura programada (próxima en {interval_s // 60} min)")
                 threading.Thread(
                     target=take_photo,
                     kwargs={"source": "auto", "wake_outputs": False},
@@ -768,11 +860,16 @@ def supervisor_task() -> None:
 
 
 # ==========================================================
-# Rutas Flask
+# Rutas Flask principales y Galeria
 # ==========================================================
 @app.route("/")
 def index():
     return render_template("index.html", photo_name=get_latest_photo())
+
+
+@app.route("/gallery")
+def gallery_page():
+    return render_template("gallery.html")
 
 
 @app.route("/photos/<path:filename>")
@@ -809,7 +906,7 @@ def api_location_check():
         lat = float(data["latitude"])
         lon = float(data["longitude"])
     except Exception:
-        return jsonify({"ok": False, "message": "Coordenadas invalidas"}), 400
+        return jsonify({"ok": False, "message": "Coordenadas inválidas"}), 400
 
     result = site_manager.check_location(lat, lon, radius_m=500.0)
     return jsonify({"ok": True, **result}), 200
@@ -826,7 +923,7 @@ def api_campaign_start():
         lon = float(data["longitude"])
         elev = float(data.get("elevation_m") or 0.0)
     except Exception:
-        return jsonify({"ok": False, "message": "Latitud/Longitud/Altitud invalidas"}), 400
+        return jsonify({"ok": False, "message": "Latitud/Longitud/Altitud inválidas"}), 400
 
     site_name = str(data.get("site_name") or "").strip()
     duration_mode = str(data.get("duration_mode") or "test")
@@ -849,10 +946,11 @@ def api_campaign_start():
     camera_ctrl.photo_folder = site_manager.get_active_photo_dir()
     night_only = bool(campaign.get("default_night_only", False))
     photo_count = 0
+    persist_runtime_state()
 
     site_tag = "NUEVO sitio guardado" if campaign.get("is_new_site") else "Sitio conocido reutilizado"
     msg = (
-        f"Campana activada ({site_tag}): {campaign['site_name']} "
+        f"Campaña activada ({site_tag}): {campaign['site_name']} "
         f"[{campaign['latitude']}, {campaign['longitude']}, {campaign['elevation_m']}m] "
         f"| {campaign['duration_label']} | Solo Noche={'ON' if night_only else 'OFF'} "
         f"| Carpeta: fotos/{campaign['folder_name']}"
@@ -890,14 +988,17 @@ def api_status():
             "ssid": ssid,
             "ip_addr": ip_addr,
             "auto": is_auto,
+            "restored_auto_on_boot": _restored_auto_on_boot,
             "interval_min": interval_s // 60,
             "next_auto_in_s": rem_s,
             "exposure_s": exposure_s,
             "night_only": night_only,
+            "shoot_now": shoot_now_pref,
             "photo_count": photo_count,
             "camera_available": cam_state["connected"],
             "camera": cam_state,
             "campaign": site_manager.get_active_campaign(),
+            "storage": storage_mgr.get_disk_status(),
             "status_line": effective_status_line(),
             "oled_awake": oled_is_on,
             "oled_lines": oled_lines,
@@ -907,13 +1008,35 @@ def api_status():
     )
 
 
+# ==========================================================
+# API Camara (incluye intento de desactivar autopoweroff)
+# ==========================================================
 @app.route("/api/camera/refresh", methods=["POST"])
 def api_camera_refresh():
     touch_user_activity()
-    ok, msg, state = camera_ctrl.refresh_state()
+    ok, msg, state = camera_ctrl.refresh_state(auto_disable_poweroff=True)
     push_msg(msg, level="info" if ok else "warning")
     return jsonify({"ok": ok, "message": msg, "camera": state}), 200
 
+
+@app.route("/api/camera/disable_poweroff", methods=["POST"])
+def api_camera_disable_poweroff():
+    touch_user_activity()
+    ok, msg, state = camera_ctrl.disable_autopoweroff()
+    push_msg(msg, level="info" if ok else "warning")
+    return jsonify({"ok": ok, "message": msg, "camera": state}), 200
+
+@app.route("/api/camera/autopoweroff", methods=["POST"])
+def api_camera_autopoweroff():
+    data = request.get_json(silent=True) or {}
+    touch_user_activity()
+    try:
+        secs = max(0, int(data.get("seconds", 0)))
+    except Exception:
+        return jsonify({"ok": False, "message": "Valor de segundos inválido"}), 400
+    ok, msg, state = camera_ctrl.set_autopoweroff(secs)
+    push_msg(msg, level="info" if ok else "warning")
+    return jsonify({"ok": ok, "message": msg, "camera": state}), 200
 
 @app.route("/api/camera/settings", methods=["POST"])
 def api_camera_settings():
@@ -927,13 +1050,136 @@ def api_camera_settings():
 @app.route("/api/camera/sim_dial", methods=["POST"])
 def api_camera_sim_dial():
     if not SIMULATION_MODE:
-        return jsonify({"ok": False, "message": "Disponible solo en modo simulacion PC"}), 400
+        return jsonify({"ok": False, "message": "Disponible solo en modo simulación PC"}), 400
     state = camera_ctrl.toggle_sim_dial()
     msg = f"SIMULACION: dial girado a {state['dial_mode']}"
     push_msg(msg)
     return jsonify({"ok": True, "message": msg, "camera": state}), 200
 
 
+# ==========================================================
+# API Gestor Wi-Fi y Hotspot
+# ==========================================================
+@app.route("/api/wifi/status")
+def api_wifi_status():
+    rescan = request.args.get("rescan") == "1"
+    return jsonify(wifi_mgr.get_overview(rescan=rescan)), 200
+
+
+@app.route("/api/wifi/hotspot", methods=["POST"])
+def api_wifi_hotspot():
+    touch_user_activity()
+    ok, msg = wifi_mgr.activate_hotspot(async_switch=True)
+    return jsonify({"ok": ok, "message": msg, "wifi": wifi_mgr.get_overview(rescan=False)}), 200
+
+
+@app.route("/api/wifi/connect", methods=["POST"])
+def api_wifi_connect():
+    data = request.get_json(silent=True) or {}
+    touch_user_activity()
+    ok, msg = wifi_mgr.connect_wifi(
+        ssid=str(data.get("ssid") or ""),
+        password=str(data.get("password") or ""),
+        con_name=str(data.get("con_name") or ""),
+        async_switch=True,
+    )
+    return jsonify({"ok": ok, "message": msg, "wifi": wifi_mgr.get_overview(rescan=False)}), 200
+
+
+@app.route("/api/wifi/forget", methods=["POST"])
+def api_wifi_forget():
+    data = request.get_json(silent=True) or {}
+    touch_user_activity()
+    ok, msg = wifi_mgr.forget_network(str(data.get("con_name") or ""))
+    return jsonify({"ok": ok, "message": msg, "wifi": wifi_mgr.get_overview(rescan=False)}), 200
+
+
+# ==========================================================
+# API Galeria, SSD, Descargas ZIP y Borrado Seguro
+# ==========================================================
+@app.route("/api/gallery/campaigns")
+def api_gallery_campaigns():
+    active_folder = site_manager.get_active_campaign().get("folder_name", "")
+    campaigns = storage_mgr.list_campaigns(active_folder_name=active_folder)
+    return jsonify(
+        {
+            "storage": storage_mgr.get_disk_status(),
+            "active_folder": active_folder,
+            "campaigns": campaigns,
+            "weekly_due_count": sum(1 for c in campaigns if c["weekly_due"]),
+        }
+    ), 200
+
+
+@app.route("/api/gallery/campaign/<folder_name>")
+def api_gallery_campaign_photos(folder_name):
+    photos = storage_mgr.list_campaign_photos(folder_name)
+    if photos is None:
+        return jsonify({"ok": False, "message": "Campaña no encontrada"}), 404
+    return jsonify({"ok": True, "folder_name": folder_name, "photos": photos}), 200
+
+
+@app.route("/api/gallery/download/<path:relpath>")
+def api_gallery_download_file(relpath):
+    file_path = storage_mgr.resolve_safe_file(relpath)
+    if file_path is None:
+        return jsonify({"ok": False, "message": "Archivo no encontrado"}), 404
+    return send_file(file_path, as_attachment=True, download_name=file_path.name)
+
+
+@app.route("/api/gallery/zip/<folder_name>")
+def api_gallery_zip(folder_name):
+    mode = request.args.get("mode", "all")
+    zip_path, download_name, err = storage_mgr.build_campaign_zip(folder_name, mode=mode)
+    if zip_path is None or download_name is None:
+        return jsonify({"ok": False, "message": err}), 400
+
+    push_msg(f"Galería: paquete ZIP generado para '{folder_name}' (modo={mode})")
+
+    @after_this_request
+    def _cleanup(response):
+        try:
+            zip_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        return response
+
+    return send_file(zip_path, as_attachment=True, download_name=download_name, mimetype="application/zip")
+
+
+@app.route("/api/gallery/purge", methods=["POST"])
+def api_gallery_purge():
+    data = request.get_json(silent=True) or {}
+    folder_name = str(data.get("folder_name") or "").strip()
+    confirmed = bool(data.get("confirmed", False))
+    touch_user_activity()
+
+    active_folder = site_manager.get_active_campaign().get("folder_name", "")
+    ok, msg, freed_mb = storage_mgr.purge_campaign(folder_name, confirmed=confirmed)
+    if not ok:
+        return jsonify({"ok": False, "message": msg}), 400
+
+    rotated_to = None
+    if folder_name == active_folder:
+        new_camp = rotate_active_campaign_folder()
+        rotated_to = new_camp.get("folder_name")
+        msg += f" Nueva carpeta activa creada: fotos/{rotated_to}"
+
+    push_msg(msg)
+    return jsonify(
+        {
+            "ok": True,
+            "message": msg,
+            "freed_mb": freed_mb,
+            "rotated_to": rotated_to,
+            "storage": storage_mgr.get_disk_status(),
+        }
+    ), 200
+
+
+# ==========================================================
+# Mensajes, configuracion y acciones de disparo
+# ==========================================================
 @app.route("/send_message", methods=["POST"])
 def send_message():
     data = request.get_json(silent=True) or {}
@@ -953,6 +1199,7 @@ def update_settings():
         tiempo_min=data.get("time"),
         exposure_time=data.get("exposureTime"),
         night_mode=data.get("nightMode"),
+        shoot_now=data.get("shootNow"),
     )
     parts = []
     if changed["night_changed"]:
@@ -962,7 +1209,7 @@ def update_settings():
     if changed["interval_changed"]:
         parts.append(f"Intervalo Auto={interval_s // 60} min")
 
-    msg = " | ".join(parts) if parts else "Configuracion sin cambios"
+    msg = " | ".join(parts) if parts else "Configuración sin cambios"
     set_status(msg, notify_web=True, wake_outputs=True, transient_s=3.0, error_state=False)
     return jsonify(
         {
@@ -991,6 +1238,7 @@ def action():
         tiempo_min=tiempo_min,
         exposure_time=exposure_time,
         night_mode=night_mode,
+        shoot_now=shoot_now,
     )
 
     if button == "Button 1":
@@ -1005,10 +1253,11 @@ def action():
             except Exception:
                 interval_s = 5 * 60
             next_auto_shot_mono = time.monotonic() if shoot_now else (time.monotonic() + interval_s)
+        persist_runtime_state()
         cam_mode = camera_ctrl.get_cached_state()["dial_mode"]
         first_note = "1ra foto inmediata" if shoot_now else f"1ra foto en {interval_s // 60} min"
         msg = f"Auto ON ({cam_mode}) | cada {interval_s // 60} min | {first_note} | solo noche={night_only}"
-        set_status("Modo automatico", notify_web=False, wake_outputs=True, transient_s=3.0, error_state=False)
+        set_status("Modo automático", notify_web=False, wake_outputs=True, transient_s=3.0, error_state=False)
         push_msg(msg)
         return jsonify({"message": msg, "ok": True}), 200
 
@@ -1016,6 +1265,7 @@ def action():
         with AUTO_LOCK:
             auto = False
             next_auto_shot_mono = None
+        persist_runtime_state()
         msg = "Auto OFF (modo manual)"
         set_status("Modo manual", notify_web=True, wake_outputs=True, transient_s=3.0, error_state=False)
         return jsonify({"message": msg, "ok": True}), 200
@@ -1028,7 +1278,7 @@ def action():
         threading.Thread(target=system_power_action, args=("reboot",), daemon=True).start()
         return jsonify({"message": "Solicitud de reinicio enviada...", "ok": True}), 200
 
-    return jsonify({"message": "Accion desconocida", "ok": False}), 200
+    return jsonify({"message": "Acción desconocida", "ok": False}), 200
 
 
 if __name__ == "__main__":
